@@ -202,122 +202,137 @@ private fun WeatherContentGrid(
         horizontalArrangement = Arrangement.spacedBy(layout.cardSpacing),
         verticalArrangement = Arrangement.spacedBy(layout.cardSpacing),
     ) {
-        item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
-            Box(Modifier.fillMaxWidth()) {
-                HeroSkyline(Modifier.matchParentSize())
-                Column(Modifier.fillMaxWidth()) {
-                    if (state.loading && weather == null) {
-                        LoadingSkeleton()
-                    } else {
-                        weather?.current?.let { current ->
-                            WeatherHeroSection(
-                                current = current,
-                                today = weather?.daily?.firstOrNull(),
-                                wide = isWide,
-                                onAddCity = onAddCity,
-                            )
-                        }
-                        state.locationError?.let { message ->
-                            Spacer(Modifier.height(layout.cardSpacing))
-                            InfoMessageCard("位置提示", message)
-                        }
-                        state.error?.let { message ->
-                            Spacer(Modifier.height(layout.cardSpacing))
-                            InfoMessageCard("暂时无法获取天气", message)
-                        }
-                        if (weather == null && !state.loading && state.error == null) {
-                            Spacer(Modifier.height(layout.cardSpacing))
-                            InfoMessageCard("暂时没有数据", "下拉刷新或点击右上角刷新按钮重新获取天气。")
+        val tab = AppTab.entries.getOrElse(selectedTab) { AppTab.Weather }
+        if (tab == AppTab.Weather) {
+            item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth()) {
+                    HeroSkyline(Modifier.matchParentSize())
+                    Column(Modifier.fillMaxWidth()) {
+                        if (state.loading && weather == null) {
+                            LoadingSkeleton()
+                        } else {
+                            weather?.current?.let { current ->
+                                WeatherHeroSection(
+                                    current = current,
+                                    today = weather?.daily?.firstOrNull(),
+                                    wide = isWide,
+                                    onAddCity = onAddCity,
+                                )
+                            }
+                            state.locationError?.let { message ->
+                                Spacer(Modifier.height(layout.cardSpacing))
+                                InfoMessageCard("位置提示", message)
+                            }
+                            state.error?.let { message ->
+                                Spacer(Modifier.height(layout.cardSpacing))
+                                InfoMessageCard("暂时无法获取天气", message)
+                            }
+                            if (weather == null && !state.loading && state.error == null) {
+                                Spacer(Modifier.height(layout.cardSpacing))
+                                InfoMessageCard("暂时没有数据", "下拉刷新或点击右上角刷新按钮重新获取天气。")
+                            }
                         }
                     }
                 }
             }
-        }
-
-        if (weather != null) {
-            when (AppTab.entries.getOrElse(selectedTab) { AppTab.Weather }) {
-                AppTab.Weather -> {
-                    item(key = "refresh-pill", span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth()) {
-                            RefreshPill(onClick = onRefresh)
-                        }
-                    }
-                    weather.keypoint?.let { keypoint ->
-                        item(key = "keypoint", span = { GridItemSpan(maxLineSpan) }) {
-                            KeypointCard(keypoint)
-                        }
-                    }
-                    if (weather.alerts.isNotEmpty()) {
-                        item(key = "alert-banner", span = { GridItemSpan(maxLineSpan) }) {
-                            AlertBannerCard(weather.alerts.first())
-                        }
-                    }
-                    if (weather.daily.isNotEmpty()) {
-                        item(key = "daily-strip", span = { GridItemSpan(maxLineSpan) }) {
-                            DailyMiniStripCard(
-                                daily = weather.daily,
-                                todayAqi = weather.current?.aqi,
-                                aqiDescription = weather.current?.aqiDescription.orEmpty(),
-                            )
-                        }
-                    }
-                    if (weather.hourly.isNotEmpty()) {
-                        item(key = "hourly", span = { GridItemSpan(maxLineSpan) }) {
-                            HourlyScrollCard(weather.hourly)
-                        }
-                        item(key = "trend", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
-                            TemperatureTrendCard(weather.hourly)
-                        }
-                    }
-                    weather.minutely?.let { minutely ->
-                        item(key = "minutely", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
-                            MinutelyCard(minutely)
-                        }
-                    }
-                    weather.current?.let { current ->
-                        item(key = "pro-data", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
-                            ProDataCard(current)
-                        }
-                        item(key = "air-quality", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
-                            AirQualityCard(current)
-                        }
-                        item(key = "life-guide", span = { GridItemSpan(maxLineSpan) }) {
-                            LifeGuideCard(current)
-                        }
+            if (weather != null) {
+                item(key = "refresh-pill", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth()) {
+                        RefreshPill(onClick = onRefresh)
                     }
                 }
-
+                weather.keypoint?.let { keypoint ->
+                    item(key = "keypoint", span = { GridItemSpan(maxLineSpan) }) {
+                        KeypointCard(keypoint)
+                    }
+                }
+                if (weather.alerts.isNotEmpty()) {
+                    item(key = "alert-banner", span = { GridItemSpan(maxLineSpan) }) {
+                        AlertBannerCard(weather.alerts.first())
+                    }
+                }
+                if (weather.daily.isNotEmpty()) {
+                    item(key = "daily-strip", span = { GridItemSpan(maxLineSpan) }) {
+                        DailyMiniStripCard(
+                            daily = weather.daily,
+                            todayAqi = weather.current?.aqi,
+                            aqiDescription = weather.current?.aqiDescription.orEmpty(),
+                        )
+                    }
+                }
+                if (weather.hourly.isNotEmpty()) {
+                    item(key = "hourly", span = { GridItemSpan(maxLineSpan) }) {
+                        HourlyScrollCard(weather.hourly)
+                    }
+                    item(key = "trend", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                        TemperatureTrendCard(weather.hourly)
+                    }
+                }
+                weather.current?.let { current ->
+                    item(key = "pro-data", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                        ProDataCard(current)
+                    }
+                    item(key = "air-quality", span = { if (isWide) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                        AirQualityCard(current)
+                    }
+                    item(key = "life-guide", span = { GridItemSpan(maxLineSpan) }) {
+                        LifeGuideCard(current)
+                    }
+                }
+            }
+        } else if (weather == null) {
+            item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
+                WeatherStateBlock(state)
+            }
+        } else {
+            when (tab) {
                 AppTab.Precipitation -> {
                     val minutely = weather.minutely
                     val hourly = weather.hourly
-                    if (minutely != null) {
-                        item(key = "precip-minutely", span = { GridItemSpan(maxLineSpan) }) {
-                            MinutelyCard(minutely, expanded = true)
+                    if (minutely != null || hourly.isNotEmpty()) {
+                        item(key = "rain-timeline", span = { GridItemSpan(maxLineSpan) }) {
+                            PrecipitationTimelineCard(minutely, hourly)
+                        }
+                    }
+                    weather.keypoint?.let { keypoint ->
+                        item(key = "rain-keypoint", span = { GridItemSpan(maxLineSpan) }) {
+                            KeypointCard(keypoint)
                         }
                     }
                     if (hourly.isNotEmpty()) {
-                        item(key = "precip-hourly", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "rain-hourly", span = { GridItemSpan(maxLineSpan) }) {
                             HourlyPrecipitationCard(hourly)
                         }
                     }
                     if (weather.daily.isNotEmpty()) {
-                        item(key = "precip-daily", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "rain-daily", span = { GridItemSpan(maxLineSpan) }) {
                             DailyPrecipitationCard(weather.daily)
                         }
                     }
                     if (minutely == null && hourly.isEmpty()) {
-                        item(key = "precip-empty", span = { GridItemSpan(maxLineSpan) }) {
+                        item(key = "rain-empty", span = { GridItemSpan(maxLineSpan) }) {
                             InfoMessageCard("降水预报", "暂时没有可用的降水数据，下拉可重新获取。")
                         }
                     }
                 }
-
                 AppTab.Alerts -> {
                     item(key = "alerts-full", span = { GridItemSpan(maxLineSpan) }) {
                         AlertsTabContent(weather.alerts)
                     }
                 }
+                AppTab.Weather -> Unit
             }
+        }
+    }
+}
+
+@Composable
+private fun WeatherStateBlock(state: WeatherUiState, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when {
+            state.loading -> LoadingSkeleton()
+            state.error != null -> InfoMessageCard("暂时无法获取天气", state.error ?: "天气服务暂时不可用")
+            else -> InfoMessageCard("暂时没有数据", "下拉刷新或点击右上角刷新按钮重新获取天气。")
         }
     }
 }

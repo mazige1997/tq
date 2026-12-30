@@ -68,6 +68,16 @@ internal fun windDirectionName(direction: Double?): String =
 internal fun windDirectionLabel(direction: Double?): String =
     windDirectionName(direction).let { if (it.isBlank()) "" else it + "风" }
 
+private val shortWindDirections = listOf("北", "东北", "东", "东南", "南", "西南", "西", "西北")
+
+// 8 方位短名称，用于首页毛玻璃卡片，避免长方位词（如“西北偏北风”）被截断
+internal fun windDirectionShortName(direction: Double?): String {
+    if (direction == null || !direction.isFinite()) return ""
+    val normalized = (direction % 360 + 360) % 360
+    val index = (((normalized + 22.5) / 45.0).toInt()) % 8
+    return shortWindDirections[index]
+}
+
 private val beaufortThresholds = doubleArrayOf(
     0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7,
 )
@@ -83,7 +93,7 @@ internal fun beaufortLevel(speed: Double?): Int? {
 
 internal fun windStrengthLabel(speed: Double?, direction: Double?): String {
     val level = beaufortLevel(speed) ?: return "--"
-    val name = windDirectionName(direction)
+    val name = windDirectionShortName(direction)
     return if (name.isBlank()) "${level}级" else "${name}风${level}级"
 }
 

@@ -34,11 +34,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +66,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private data class HeroMetric(
@@ -823,6 +832,256 @@ internal fun TemperatureTrendCard(hourly: List<HourlyForecast>, modifier: Modifi
     }
 }
 
+private data class RainPoint(
+    val label: String,
+    val detail: String,
+    val intensity: Double,
+    val probability: Double?,
+)
+
+private val timelineDateFormatter = DateTimeFormatter.ofPattern("M 月 d 日 E HH:mm", Locale.CHINA)
+
+private fun rainIntensityColor(intensity: Double): Color = when {
+    intensity <= 0.03 -> Color(0xFF90A4AE).copy(alpha = 0.35f)
+    intensity < 2.5 -> Color(0xFF4FC3F7)
+    intensity < 8.0 -> Color(0xFF43A047)
+    intensity < 16.0 -> Color(0xFFFBC02D)
+    else -> Color(0xFFE53935)
+}
+
+/**
+ * 仿彩云天气“降水图”页：顶部为降水强度可视化面板（图例、定位点、强度着色柱、时间游标），
+ * 下方为播放/暂停、时间轴拖动与 2h/48h 切换。数据来自彩云 minutely（逐 2 分钟）与 hourly（逐小时）。
+ */
+@Composable
+internal fun PrecipitationTimelineCard(
+    minutely: MinutelyInfo?,
+    hourly: List<HourlyForecast>,
+    modifier: Modifier = Modifier,
+) {
+    val layout = LocalWeatherLayout.current
+    val dark = isSystemInDarkTheme()
+    val nowMillis = remember(minutely) { System.currentTimeMillis() }
+    var range by remember { mutableIntStateOf(0) }
+    var selectedIndex by remember(range) { mutableIntStateOf(0) }
+    var playing by remember { mutableStateOf(false) }
+    val points = remember(range, minutely, hourly, nowMillis) {
+        if (range == 0) {
+            val values = minutely?.precipitation.orEmpty()
+            val probabilities = minutely?.probabilities.orEmpty()
+            val stepMinutes = if (values.isEmpty()) 2 else (120 / values.size).coerceAtLeast(1)
+            values.mapIndexed { index, value ->
+                val millis = nowMillis + index * stepMinutes * 60_000L
+                RainPoint(
+                    label = formatClock(millis),
+                    detail = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(timelineDateFormatter),
+                    intensity = value,
+                    probability = if (probabilities.isEmpty()) null else probabilities[index * probabilities.size / values.size],
+                )
+            }
+        } else {
+            hourly.take(48).map { item ->
+                RainPoint(
+                    label = item.timeLabel,
+                    detail = item.timeLabel,
+                    intensity = item.precipitationIntensity ?: 0.0,
+                    probability = item.precipitationProbability,
+                )
+            }
+        }
+    }
+    val count = points.size
+    LaunchedEffect(playing, count) {
+        if (!playing || count <= 1) return@LaunchedEffect
+        while (true) {
+            delay(320)
+            selectedIndex = (selectedIndex + 1) % count
+        }
+    }
+    val safeIndex = if (count == 0) 0 else selectedIndex.coerceIn(0, count - 1)
+    val selected = points.getOrNull(safeIndex)
+    val maxIntensity = points.maxOfOrNull { it.intensity }?.takeIf { it > 0.0 } ?: 1.0
+    val panelBg = if (dark) Color(0xFF15212C) else Color(0xFFE7EEF4)
+    val gridColor = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF90A4AE).copy(alpha = 0.32f)
+    val panelText = if (dark) Color.White.copy(alpha = 0.82f) else Color(0xFF37474F)
+    val cursorColor = MaterialTheme.colorScheme.primary
+    val title = if (range == 0) "2 小时降水趋势" else "48 小时降水趋势"
+    val selectedInfo = if (selected == null) {
+        "暂无数据"
+    } else {
+        buildString {
+            append(formatNumber(selected.intensity))
+            append(" mm/h")
+            val probability = selected.probability
+            if (probability != null && probability.isFinite() && probability > 0.0) {
+                append(" · ")
+                append(formatPercent(probability))
+            }
+        }
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(if (layout.isCompact) 216.dp else 248.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(panelBg),
+            ) {
+                Canvas(Modifier.fillMaxSize()) {
+                    for (i in 1..3) {
+                        val y = size.height * i / 4f
+                        drawLine(gridColor, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                    }
+                    for (i in 1..5) {
+                        val x = size.width * i / 6f
+                        drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
+                    }
+                    val center = Offset(size.width / 2f, size.height * 0.30f)
+                    drawCircle(gridColor, radius = 32.dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
+                    drawCircle(gridColor, radius = 58.dp.toPx(), center = center, style = Stroke(1.dp.toPx()))
+                    drawCircle(Color.White, radius = 7.dp.toPx(), center = center)
+                    drawCircle(Color(0xFF1E88E5), radius = 5.dp.toPx(), center = center)
+                    if (points.isNotEmpty()) {
+                        val chartBottom = size.height - 14.dp.toPx()
+                        val chartTop = size.height * 0.44f
+                        val slot = size.width / points.size
+                        points.forEachIndexed { index, point ->
+                            val ratio = (point.intensity / maxIntensity).coerceIn(0.0, 1.0).toFloat()
+                            val barHeight = if (point.intensity > 0.03) {
+                                (ratio * (chartBottom - chartTop)).coerceAtLeast(3.dp.toPx())
+                            } else {
+                                2.dp.toPx()
+                            }
+                            val barWidth = (slot * 0.62f).coerceAtLeast(2.dp.toPx())
+                            val left = slot * index + (slot - barWidth) / 2f
+                            drawRoundRect(
+                                color = rainIntensityColor(point.intensity),
+                                topLeft = Offset(left, chartBottom - barHeight),
+                                size = Size(barWidth, barHeight),
+                                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                            )
+                        }
+                        val cursorX = slot * (safeIndex + 0.5f)
+                        drawLine(cursorColor, Offset(cursorX, 10.dp.toPx()), Offset(cursorX, chartBottom), 2.dp.toPx())
+                        drawCircle(Color.White, radius = 4.dp.toPx(), center = Offset(cursorX, 10.dp.toPx()))
+                        drawCircle(cursorColor, radius = 2.6.dp.toPx(), center = Offset(cursorX, 10.dp.toPx()))
+                    }
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("小雨", style = MaterialTheme.typography.labelSmall, color = panelText)
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        Modifier
+                            .width(64.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF4FC3F7), Color(0xFF43A047), Color(0xFFFBC02D), Color(0xFFE53935)),
+                                ),
+                            ),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("暴雨", style = MaterialTheme.typography.labelSmall, color = panelText)
+                }
+                Surface(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Text(
+                        text = selectedInfo,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = count > 1) { playing = !playing },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (playing) WeatherIcons.Pause else WeatherIcons.PlayArrow,
+                            contentDescription = if (playing) "暂停" else "播放",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = selected?.detail ?: "暂无降水数据",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("2h" to 0, "48h" to 1).forEach { (label, value) ->
+                        val active = range == value
+                        Surface(
+                            shape = CircleShape,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clip(CircleShape).clickable {
+                                range = value
+                                playing = false
+                            },
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (count > 1) {
+                Spacer(Modifier.height(4.dp))
+                Slider(
+                    value = safeIndex.toFloat(),
+                    onValueChange = { value ->
+                        selectedIndex = value.roundToInt().coerceIn(0, count - 1)
+                        playing = false
+                    },
+                    valueRange = 0f..(count - 1).toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = MaterialTheme.colorScheme.primary,
+                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(points.first().label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(points[points.size / 2].label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(points.last().label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun MinutelyCard(minutely: MinutelyInfo, modifier: Modifier = Modifier, expanded: Boolean = false) {
     val layout = LocalWeatherLayout.current
@@ -1353,17 +1612,17 @@ internal fun HeroSkyline(modifier: Modifier = Modifier) {
         buildings.forEach { spec ->
             val left = size.width * spec[0]
             val width = size.width * spec[1]
-            val height = size.height * spec[2]
+            val height = size.height * spec[2] * 0.42f
             drawRect(
-                color = Color.White.copy(alpha = 0.07f),
+                color = Color.White.copy(alpha = 0.06f),
                 topLeft = Offset(left, baseY - height),
                 size = Size(width, height),
             )
         }
         drawRect(
-            color = Color.Black.copy(alpha = 0.05f),
-            topLeft = Offset(0f, baseY - size.height * 0.16f),
-            size = Size(size.width, size.height * 0.16f),
+            color = Color.Black.copy(alpha = 0.04f),
+            topLeft = Offset(0f, baseY - size.height * 0.06f),
+            size = Size(size.width, size.height * 0.06f),
         )
     }
 }

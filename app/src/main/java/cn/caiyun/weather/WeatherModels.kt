@@ -38,6 +38,7 @@ data class CurrentWeather(
 data class MinutelyInfo(
     val description: String,
     val maxProbability: Double,
+    val probabilities: List<Double>,
     val precipitation: List<Double>,
 ) {
     val hasPrecipitation: Boolean
@@ -135,11 +136,12 @@ private fun JSONObject.toCurrentWeather(): CurrentWeather {
 }
 
 private fun JSONObject.toMinutelyInfo(): MinutelyInfo {
-    val probability = optJSONArray("probability").toDoubleList()
+    val probability = optJSONArray("probability").toDoubleList().map { if (it > 1.0) it / 100.0 else it }
     val precipitation = optJSONArray("precipitation").toDoubleList()
     return MinutelyInfo(
         description = stringOrNull("description") ?: "暂无分钟级降水描述",
         maxProbability = probability.maxOrNull() ?: 0.0,
+        probabilities = probability,
         precipitation = precipitation,
     )
 }

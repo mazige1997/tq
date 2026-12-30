@@ -895,6 +895,36 @@ internal object WeatherIcons {
         }
     }
 
+    val PlayArrow: ImageVector by lazy {
+        weatherIcon(name = "Filled.PlayArrow") {
+        weatherPath {
+        moveTo(8.0f, 5.0f)
+        verticalLineToRelative(14.0f)
+        lineToRelative(11.0f, -7.0f)
+        close()
+        }
+        }
+    }
+
+    val Pause: ImageVector by lazy {
+        weatherIcon(name = "Filled.Pause") {
+        weatherPath {
+        moveTo(6.0f, 19.0f)
+        horizontalLineToRelative(4.0f)
+        lineTo(10.0f, 5.0f)
+        lineTo(6.0f, 5.0f)
+        verticalLineToRelative(14.0f)
+        close()
+        moveTo(14.0f, 5.0f)
+        verticalLineToRelative(14.0f)
+        horizontalLineToRelative(4.0f)
+        lineTo(18.0f, 5.0f)
+        horizontalLineToRelative(-4.0f)
+        close()
+        }
+        }
+    }
+
 }
 
 private fun weatherIcon(
