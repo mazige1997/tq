@@ -43,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -108,15 +107,6 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val midColor by animateColorAsState(backdrop[1], tween(600), label = "backdropMid")
     val bottomColor by animateColorAsState(backdrop[2], tween(600), label = "backdropBottom")
     val isWide = layout.columns > 1
-    val navItemColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = Color.White,
-        selectedTextColor = Color.White,
-        indicatorColor = Color.White.copy(alpha = 0.2f),
-        unselectedIconColor = Color.White.copy(alpha = 0.72f),
-        unselectedTextColor = Color.White.copy(alpha = 0.72f),
-        disabledIconColor = Color.White.copy(alpha = 0.4f),
-        disabledTextColor = Color.White.copy(alpha = 0.4f),
-    )
 
     CompositionLocalProvider(LocalWeatherLayout provides layout) {
         Box(
@@ -132,7 +122,6 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                             label = { Text(tab.label) },
                             selected = selectedTab == index,
                             onClick = { selectedTab = index },
-                            colors = navItemColors,
                         )
                     }
                 },
