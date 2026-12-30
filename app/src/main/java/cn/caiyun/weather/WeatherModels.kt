@@ -1,0 +1,206 @@
+package cn.caiyun.weather
+
+import androidx.compose.runtime.Immutable
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Immutable
+data class CurrentWeather(
+    val skycon: String,
+    val condition: String,
+    val temperature: Double?,
+    val apparentTemperature: Double?,
+    val humidity: Double?,
+    val cloudrate: Double?,
+    val windSpeed: Double?,
+    val windDirection: Double?,
+    val visibility: Double?,
+    val pressure: Double?,
+    val aqi: Double?,
+    val aqiDescription: String,
+    val pm25: Double?,
+    val ultravioletIndex: Int?,
+    val ultravioletDescription: String,
+)
+
+@Immutable
+data class MinutelyInfo(
+    val description: String,
+    val maxProbability: Double,
+    val precipitation: List<Double>,
+) {
+    val hasPrecipitation: Boolean
+        get() = maxProbability > 0.0 || precipitation.any { it > 0.0 }
+}
+
+@Immutable
+data class HourlyForecast(
+    val timeLabel: String,
+    val temperature: Double?,
+    val skycon: String,
+    val precipitationProbability: Double?,
+    val precipitationIntensity: Double?,
+)
+
+@Immutable
+data class WeatherAlert(
+    val title: String,
+    val description: String,
+    val severity: String,
+)
+
+@Immutable
+data class WeatherSnapshot(
+    val current: CurrentWeather?,
+    val minutely: MinutelyInfo?,
+    val hourly: List<HourlyForecast>,
+    val alerts: List<WeatherAlert>,
+    val keypoint: String?,
+)
+
+/**
+ * Converts the three raw Caiyun API payloads into immutable UI models once on a background thread,
+ * so composition never re-parses JSON.
+ */
+object WeatherParser {
+    fun parse(realtime: JSONObject, minutely: JSONObject, card: JSONObject): WeatherSnapshot {
+        val realtimeResult = realtime.optJSONObject("result")?.optJSONObject("realtime")
+        val minutelyResult = minutely.optJSONObject("result")?.optJSONObject("minutely")
+        val cardResult = card.optJSONObject("result")
+        return WeatherSnapshot(
+            current = realtimeResult?.toCurrentWeather(),
+            minutely = minutelyResult?.toMinutelyInfo(),
+            hourly = cardResult?.toHourlyForecast().orEmpty(),
+            alerts = cardResult?.optJSONObject("alert")?.optJSONArray("content").toWeatherAlerts(),
+            keypoint = cardResult?.optString("forecast_keypoint").orEmpty().takeIf { it.isNotBlank() },
+        )
+    }
+}
+
+private fun JSONObject.toCurrentWeather(): CurrentWeather {
+    val wind = optJSONObject("wind")
+    val air = optJSONObject("air_quality")
+    val ultraviolet = optJSONObject("life_index")?.optJSONObject("ultraviolet")
+    val skycon = stringOrNull("skycon").orEmpty()
+    val uvIndex = if (ultraviolet != null && ultraviolet.has("index") && !ultraviolet.isNull("index")) {
+        ultraviolet.optInt("index", -1).takeIf { it >= 0 }
+    } else {
+        null
+    }
+    return CurrentWeather(
+        skycon = skycon,
+        condition = WeatherBridge.describeSkycon(skycon.ifBlank { "未知天气" }),
+        temperature = doubleOrNull("temperature"),
+        apparentTemperature = doubleOrNull("apparent_temperature"),
+        humidity = doubleOrNull("humidity"),
+        cloudrate = doubleOrNull("cloudrate"),
+        windSpeed = wind?.doubleOrNull("speed"),
+        windDirection = wind?.doubleOrNull("direction"),
+        visibility = doubleOrNull("visibility"),
+        pressure = doubleOrNull("pressure"),
+        aqi = air?.optJSONObject("aqi")?.doubleOrNull("chn"),
+        aqiDescription = air?.optJSONObject("description")?.stringOrNull("chn").orEmpty(),
+        pm25 = air?.doubleOrNull("pm25"),
+        ultravioletIndex = uvIndex,
+        ultravioletDescription = ultraviolet?.stringOrNull("desc").orEmpty(),
+    )
+}
+
+private fun JSONObject.toMinutelyInfo(): MinutelyInfo {
+    val probability = optJSONArray("probability").toDoubleList()
+    val precipitation = optJSONArray("precipitation").toDoubleList()
+    return MinutelyInfo(
+        description = stringOrNull("description") ?: "暂无分钟级降水描述",
+        maxProbability = probability.maxOrNull() ?: 0.0,
+        precipitation = precipitation,
+    )
+}
+
+private fun JSONObject.toHourlyForecast(): List<HourlyForecast> {
+    val hourly = optJSONObject("hourly") ?: return emptyList()
+    val precipitationByTime = linkedMapOf<String, Pair<Double?, Double?>>()
+    hourly.optJSONArray("precipitation")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val datetime = item.stringOrNull("datetime") ?: continue
+            precipitationByTime[datetime] = item.doubleOrNull("probability") to item.doubleOrNull("value")
+        }
+    }
+    val temperatureByTime = linkedMapOf<String, Double?>()
+    hourly.optJSONArray("temperature")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val datetime = item.stringOrNull("datetime") ?: continue
+            temperatureByTime[datetime] = item.doubleOrNull("value")
+        }
+    }
+    val skyconByTime = linkedMapOf<String, String>()
+    hourly.optJSONArray("skycon")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val datetime = item.stringOrNull("datetime") ?: continue
+            item.stringOrNull("value")?.let { skyconByTime[datetime] = it }
+        }
+    }
+    val times = linkedSetOf<String>().apply {
+        addAll(precipitationByTime.keys)
+        addAll(temperatureByTime.keys)
+        addAll(skyconByTime.keys)
+    }
+    return times.map { time ->
+        val precipitation = precipitationByTime[time]
+        HourlyForecast(
+            timeLabel = formatHourLabel(time),
+            temperature = temperatureByTime[time],
+            skycon = skyconByTime[time].orEmpty(),
+            precipitationProbability = precipitation?.first,
+            precipitationIntensity = precipitation?.second,
+        )
+    }
+}
+
+private fun JSONArray?.toWeatherAlerts(): List<WeatherAlert> {
+    if (this == null) return emptyList()
+    return buildList {
+        for (index in 0 until length()) {
+            val item = optJSONObject(index) ?: continue
+            add(
+                WeatherAlert(
+                    title = item.stringOrNull("title") ?: "气象预警",
+                    description = item.stringOrNull("description").orEmpty(),
+                    severity = item.stringOrNull("severity").orEmpty(),
+                )
+            )
+        }
+    }
+}
+
+private fun JSONArray?.toDoubleList(): List<Double> {
+    if (this == null) return emptyList()
+    return buildList {
+        for (index in 0 until length()) {
+            val value = optDouble(index, Double.NaN)
+            if (value.isFinite()) add(value)
+        }
+    }
+}
+
+private fun JSONObject.doubleOrNull(name: String): Double? {
+    if (!has(name) || isNull(name)) return null
+    return optDouble(name).takeIf { it.isFinite() }
+}
+
+private fun JSONObject.stringOrNull(name: String): String? {
+    if (!has(name) || isNull(name)) return null
+    return optString(name).takeIf { it.isNotBlank() && it != "null" }
+}
+
+private val hourFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+
+private fun formatHourLabel(value: String): String = runCatching {
+    OffsetDateTime.parse(value).atZoneSameInstant(ZoneId.systemDefault()).format(hourFormatter)
+}.getOrElse { value.takeLast(5) }

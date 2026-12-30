@@ -7,26 +7,21 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 private const val BASE = "https://wrapper.cyapi.cn/v2.7/Y2FpeXVuIGFuZHJvaWQgYXBp"
 
-data class WeatherSnapshot(
-    val realtime: JSONObject,
-    val minutely: JSONObject,
-    val card: JSONObject,
-)
-
 class WeatherRepository {
     suspend fun load(lon: Double, lat: Double): WeatherSnapshot = withContext(Dispatchers.IO) {
-        val location = URLEncoder.encode("$lon,$lat", Charsets.UTF_8.name()).replace("+", "%20")
+        val location = "$lon,$lat"
         coroutineScope {
             val realtime = async { request("$BASE/$location/realtime?lang=zh_CN") }
             val minutely = async { request("$BASE/$location/minutely?lang=zh_CN") }
             val card = async {
                 request("$BASE/$location/weather?granu=minutely,hourly&alert=true&fields=skycon,precipitation,alert,radar,wind,tmp&unit=metric%3Av2&hourlysteps=48&lang=zh_CN")
             }
-            WeatherSnapshot(realtime.await(), minutely.await(), card.await())
+            withContext(Dispatchers.Default) {
+                WeatherParser.parse(realtime.await(), minutely.await(), card.await())
+            }
         }
     }
 

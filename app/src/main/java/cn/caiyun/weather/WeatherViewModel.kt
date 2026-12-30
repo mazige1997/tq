@@ -1,5 +1,6 @@
 package cn.caiyun.weather
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -8,14 +9,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
+@Immutable
 data class WeatherUiState(
     val loading: Boolean = true,
+    val weather: WeatherSnapshot? = null,
     val error: String? = null,
-    val realtime: JSONObject? = null,
-    val minutely: JSONObject? = null,
-    val card: JSONObject? = null,
     val city: String = "北京 · 天安门",
     val longitude: Double = 116.397,
     val latitude: Double = 39.908,
@@ -24,6 +23,7 @@ data class WeatherUiState(
     val searching: Boolean = false,
     val searchError: String? = null,
     val locationError: String? = null,
+    val locating: Boolean = false,
 )
 
 class WeatherViewModel : ViewModel() {
@@ -33,34 +33,37 @@ class WeatherViewModel : ViewModel() {
     val state = _state.asStateFlow()
     private var searchJob: Job? = null
     private var weatherJob: Job? = null
-    private var refreshCoordinate: Pair<Double, Double>? = null
 
     fun refresh(lon: Double = 116.397, lat: Double = 39.908, city: String? = null, force: Boolean = false) {
-        if (!force && city == null && refreshCoordinate == (lon to lat) && weatherJob?.isActive == true) return
-        refreshCoordinate = lon to lat
+        if (!force && city == null && weatherJob?.isActive == true && _state.value.longitude == lon && _state.value.latitude == lat) return
         weatherJob?.cancel()
+        val coordinateChanged = _state.value.longitude != lon || _state.value.latitude != lat
         weatherJob = viewModelScope.launch {
             _state.value = _state.value.copy(
                 loading = true,
                 error = null,
                 locationError = null,
+                locating = false,
                 city = city ?: _state.value.city,
                 longitude = lon,
                 latitude = lat,
+                weather = if (coordinateChanged) null else _state.value.weather,
+                updatedAt = if (coordinateChanged) null else _state.value.updatedAt,
             )
             runCatching { repository.load(lon, lat) }
-                .onSuccess { data ->
+                .onSuccess { snapshot ->
                     _state.value = _state.value.copy(
                         loading = false,
-                        realtime = data.realtime,
-                        minutely = data.minutely,
-                        card = data.card,
+                        weather = snapshot,
                         updatedAt = System.currentTimeMillis(),
                     )
                 }
                 .onFailure { error ->
                     if (error !is CancellationException) {
-                        _state.value = _state.value.copy(loading = false, error = error.message ?: "天气数据加载失败")
+                        _state.value = _state.value.copy(
+                            loading = false,
+                            error = error.message ?: "天气数据加载失败",
+                        )
                     }
                 }
         }
@@ -73,10 +76,16 @@ class WeatherViewModel : ViewModel() {
         searchJob = viewModelScope.launch {
             delay(300)
             runCatching { citySearchRepository.search(query) }
-                .onSuccess { _state.value = _state.value.copy(cities = it, searching = false, searchError = null) }
+                .onSuccess { cities ->
+                    _state.value = _state.value.copy(cities = cities, searching = false, searchError = null)
+                }
                 .onFailure { error ->
                     if (error !is CancellationException) {
-                        _state.value = _state.value.copy(cities = emptyList(), searching = false, searchError = error.message ?: "城市搜索失败")
+                        _state.value = _state.value.copy(
+                            cities = emptyList(),
+                            searching = false,
+                            searchError = error.message ?: "城市搜索失败",
+                        )
                     }
                 }
         }
@@ -90,11 +99,16 @@ class WeatherViewModel : ViewModel() {
     fun selectCity(city: City) {
         searchJob?.cancel()
         _state.value = _state.value.copy(cities = emptyList(), searching = false, searchError = null, locationError = null)
-        refresh(city.longitude, city.latitude, listOf(city.name, city.address).filter(String::isNotBlank).distinct().joinToString(" · "))
+        val label = listOf(city.name, city.address).filter(String::isNotBlank).distinct().joinToString(" · ")
+        refresh(city.longitude, city.latitude, label, force = true)
+    }
+
+    fun setLocating(locating: Boolean) {
+        _state.value = _state.value.copy(locating = locating, locationError = if (locating) null else _state.value.locationError)
     }
 
     fun showLocationError(message: String) {
-        _state.value = _state.value.copy(locationError = message)
+        _state.value = _state.value.copy(locationError = message, locating = false)
     }
 
     init { refresh() }

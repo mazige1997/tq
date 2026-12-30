@@ -1,5 +1,6 @@
 package cn.caiyun.weather
 
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -9,6 +10,7 @@ import java.net.URLEncoder
 
 private const val CAIYUN_TOKEN = "Y2FpeXVuIGFuZHJvaWQgYXBp"
 
+@Immutable
 data class City(val name: String, val address: String, val longitude: Double, val latitude: Double)
 
 class CitySearchRepository {
