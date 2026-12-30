@@ -12,6 +12,11 @@ local.properties
 __pycache__/
 *.py[cod]
 
+# Local-only reverse-engineering scripts and legacy build config
+caiyun_weather.py
+demo_caiyun_weather.py
+build.yml
+
 # Decompiled source, APK and local memory are not part of the Android project
 com.nowcasting.activity_7.63.1-decompiled/
 com.nowcasting.activity_7.63.1.apk
@@ -20,3 +25,6 @@ com.nowcasting.activity_7.63.1.apk
 # Signing material
 *.jks
 *.keystore
+
+# Local release staging
+dist/

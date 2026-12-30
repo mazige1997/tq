@@ -24,15 +24,14 @@ class CitySearchRepository {
             val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
             val root = org.json.JSONObject(stream.bufferedReader().use { it.readText() })
             check(root.optString("status") == "ok") { root.optString("status", "地点搜索失败") }
-            val payload = root.optJSONObject("result") ?: root
-            val places: JSONArray = payload.optJSONArray("items") ?: JSONArray()
+            val places = root.optJSONObject("result")?.optJSONArray("items") ?: JSONArray()
             buildList {
                 for (index in 0 until places.length()) {
                     val place = places.optJSONObject(index) ?: continue
                     val location = place.optJSONObject("location") ?: continue
                     val longitude = location.optDouble("longitude", Double.NaN)
                     val latitude = location.optDouble("latitude", Double.NaN)
-                    if (longitude.isNaN() || latitude.isNaN()) continue
+                    if (!longitude.isFinite() || !latitude.isFinite()) continue
                     add(City(place.optString("name"), place.optString("address"), longitude, latitude))
                 }
             }
