@@ -1,0 +1,22 @@
+# Gradle / Android build output
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# Rust build output
+**/target/
+
+# Local Python caches
+__pycache__/
+*.py[cod]
+
+# Decompiled source, APK and local memory are not part of the Android project
+com.nowcasting.activity_7.63.1-decompiled/
+com.nowcasting.activity_7.63.1.apk
+.workbuddy/
+
+# Signing material
+*.jks
+*.keystore
