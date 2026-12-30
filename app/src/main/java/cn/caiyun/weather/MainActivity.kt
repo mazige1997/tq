@@ -149,11 +149,10 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                     isRefreshing = state.loading && state.realtime != null,
                     onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.TopCenter,
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columnCount),
-                        modifier = Modifier.widthIn(max = contentWidth).fillMaxWidth(),
+                        modifier = Modifier.widthIn(max = contentWidth).fillMaxWidth().align(Alignment.TopCenter),
                         contentPadding = PaddingValues(horizontal = spacing, vertical = spacing),
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                         verticalArrangement = Arrangement.spacedBy(spacing),
