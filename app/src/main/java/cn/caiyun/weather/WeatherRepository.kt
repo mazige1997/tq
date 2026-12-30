@@ -40,6 +40,8 @@ internal fun weatherRequest(address: String): JSONObject {
 }
 
 class WeatherRepository {
+    private val radarRepository = RadarRepository()
+
     suspend fun load(lon: Double, lat: Double): WeatherSnapshot = withContext(Dispatchers.IO) {
         val location = "$lon,$lat"
         coroutineScope {
@@ -52,8 +54,10 @@ class WeatherRepository {
                         "&unit=metric%3Av2&hourlysteps=48&dailysteps=7&lang=zh_CN"
                 )
             }
+            val radar = async { runCatching { radarRepository.load(lon, lat) }.getOrNull() }
             withContext(Dispatchers.Default) {
                 WeatherParser.parse(realtime.await(), minutely.await(), card.await())
+                    .copy(radar = radar.await())
             }
         }
     }

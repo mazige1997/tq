@@ -2,6 +2,7 @@ package cn.caiyun.weather
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -53,6 +54,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,11 +68,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -107,12 +111,26 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val midColor by animateColorAsState(backdrop[1], tween(600), label = "backdropMid")
     val bottomColor by animateColorAsState(backdrop[2], tween(600), label = "backdropBottom")
     val isWide = layout.columns > 1
+    val weather = state.weather
+    val currentTab = AppTab.entries.getOrElse(selectedTab) { AppTab.Weather }
+    val precipitationTab = currentTab == AppTab.Precipitation
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = precipitationTab && !darkTheme
+    }
 
     CompositionLocalProvider(LocalWeatherLayout provides layout) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(topColor, midColor, bottomColor))),
+                .background(
+                    Brush.verticalGradient(
+                        if (precipitationTab) listOf(surfaceColor, surfaceColor) else listOf(topColor, midColor, bottomColor),
+                    ),
+                ),
         ) {
             NavigationSuiteScaffold(
                 navigationItems = {
@@ -126,16 +144,29 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                     }
                 },
                 containerColor = Color.Transparent,
-                navigationSuiteColors = NavigationSuiteDefaults.colors(
-                    navigationBarContainerColor = Color.Transparent,
-                    navigationBarContentColor = Color.White,
-                    shortNavigationBarContainerColor = Color.Transparent,
-                    shortNavigationBarContentColor = Color.White,
-                    navigationRailContainerColor = Color.Transparent,
-                    navigationRailContentColor = Color.White,
-                    navigationDrawerContainerColor = Color.Transparent,
-                    navigationDrawerContentColor = Color.White,
-                ),
+                navigationSuiteColors = if (precipitationTab) {
+                    NavigationSuiteDefaults.colors(
+                        navigationBarContainerColor = surfaceColor,
+                        navigationBarContentColor = onSurfaceColor,
+                        shortNavigationBarContainerColor = surfaceColor,
+                        shortNavigationBarContentColor = onSurfaceColor,
+                        navigationRailContainerColor = surfaceColor,
+                        navigationRailContentColor = onSurfaceColor,
+                        navigationDrawerContainerColor = surfaceColor,
+                        navigationDrawerContentColor = onSurfaceColor,
+                    )
+                } else {
+                    NavigationSuiteDefaults.colors(
+                        navigationBarContainerColor = Color.Transparent,
+                        navigationBarContentColor = Color.White,
+                        shortNavigationBarContainerColor = Color.Transparent,
+                        shortNavigationBarContentColor = Color.White,
+                        navigationRailContainerColor = Color.Transparent,
+                        navigationRailContentColor = Color.White,
+                        navigationDrawerContainerColor = Color.Transparent,
+                        navigationDrawerContentColor = Color.White,
+                    )
+                },
             ) {
                 Scaffold(containerColor = Color.Transparent) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding)) {
@@ -145,21 +176,32 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                             onChooseCity = { cityPickerOpen = true },
                             onLocate = requestLocation,
                             onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
+                            contentColor = if (precipitationTab) onSurfaceColor else Color.White,
+                            accentColor = if (precipitationTab) MaterialTheme.colorScheme.primary else Color.White,
                         )
-                        PullToRefreshBox(
-                            isRefreshing = state.loading && state.weather != null,
-                            onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            WeatherContentGrid(
-                                state = state,
-                                layout = layout,
-                                selectedTab = selectedTab,
-                                isWide = isWide,
-                                onAddCity = { cityPickerOpen = true },
-                                onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
-                                modifier = Modifier.align(Alignment.TopCenter),
+                        if (precipitationTab && weather != null) {
+                            PrecipitationMapPage(
+                                weather = weather,
+                                centerLon = state.longitude,
+                                centerLat = state.latitude,
+                                modifier = Modifier.fillMaxSize(),
                             )
+                        } else {
+                            PullToRefreshBox(
+                                isRefreshing = state.loading && weather != null,
+                                onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                WeatherContentGrid(
+                                    state = state,
+                                    layout = layout,
+                                    selectedTab = selectedTab,
+                                    isWide = isWide,
+                                    onAddCity = { cityPickerOpen = true },
+                                    onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
+                                    modifier = Modifier.align(Alignment.TopCenter),
+                                )
+                            }
                         }
                     }
                 }
@@ -344,6 +386,8 @@ private fun WeatherTopBar(
     onChooseCity: () -> Unit,
     onLocate: () -> Unit,
     onRefresh: () -> Unit,
+    contentColor: Color,
+    accentColor: Color,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
@@ -360,7 +404,7 @@ private fun WeatherTopBar(
             Icon(
                 imageVector = WeatherIcons.LocationOn,
                 contentDescription = null,
-                tint = Color.White,
+                tint = accentColor,
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(6.dp))
@@ -368,13 +412,13 @@ private fun WeatherTopBar(
                 text = "彩云天气",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White,
+                color = contentColor,
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = city,
                 style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.92f),
+                color = contentColor.copy(alpha = 0.92f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -382,7 +426,7 @@ private fun WeatherTopBar(
             Icon(
                 imageVector = WeatherIcons.ArrowDropDown,
                 contentDescription = "选择城市",
-                tint = Color.White.copy(alpha = 0.85f),
+                tint = contentColor.copy(alpha = 0.85f),
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -390,14 +434,14 @@ private fun WeatherTopBar(
             if (locating) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
-                    color = Color.White,
+                    color = accentColor,
                     strokeWidth = 2.dp,
                 )
             } else {
                 Icon(
                     imageVector = WeatherIcons.MyLocation,
                     contentDescription = "定位到当前位置",
-                    tint = Color.White,
+                    tint = accentColor,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -406,7 +450,7 @@ private fun WeatherTopBar(
             Icon(
                 imageVector = WeatherIcons.Refresh,
                 contentDescription = "刷新天气",
-                tint = Color.White,
+                tint = accentColor,
                 modifier = Modifier.size(22.dp),
             )
         }

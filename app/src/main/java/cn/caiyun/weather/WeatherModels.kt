@@ -71,6 +71,19 @@ data class WeatherAlert(
 )
 
 @Immutable
+data class RadarFrame(
+    val url: String,
+    val timestamp: Long,
+    val south: Double,
+    val west: Double,
+    val north: Double,
+    val east: Double,
+)
+
+@Immutable
+data class RadarOverlay(val frames: List<RadarFrame>)
+
+@Immutable
 data class WeatherSnapshot(
     val current: CurrentWeather?,
     val minutely: MinutelyInfo?,
@@ -78,6 +91,7 @@ data class WeatherSnapshot(
     val daily: List<DailyForecast>,
     val alerts: List<WeatherAlert>,
     val keypoint: String?,
+    val radar: RadarOverlay? = null,
 )
 
 /**
