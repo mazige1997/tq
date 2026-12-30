@@ -15,7 +15,7 @@ data class WeatherUiState(
     val loading: Boolean = true,
     val weather: WeatherSnapshot? = null,
     val error: String? = null,
-    val city: String = "北京 · 天安门",
+    val city: String = "北京",
     val longitude: Double = 116.397,
     val latitude: Double = 39.908,
     val updatedAt: Long? = null,
@@ -99,7 +99,7 @@ class WeatherViewModel : ViewModel() {
     fun selectCity(city: City) {
         searchJob?.cancel()
         _state.value = _state.value.copy(cities = emptyList(), searching = false, searchError = null, locationError = null)
-        val label = listOf(city.name, city.address).filter(String::isNotBlank).distinct().joinToString(" · ")
+        val label = city.name.substringAfterLast(" ").ifBlank { city.name }
         refresh(city.longitude, city.latitude, label, force = true)
     }
 

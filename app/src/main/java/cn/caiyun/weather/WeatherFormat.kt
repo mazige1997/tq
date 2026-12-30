@@ -1,5 +1,6 @@
 package cn.caiyun.weather
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import java.time.Instant
@@ -15,6 +16,14 @@ private val windDirections = listOf(
 
 private val clockFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
+@Immutable
+data class LifeTip(
+    val icon: ImageVector,
+    val tint: Color,
+    val value: String,
+    val label: String,
+)
+
 internal fun formatNumber(value: Double?): String =
     if (value != null && value.isFinite()) String.format(Locale.US, "%.1f", value) else "--"
 
@@ -24,11 +33,17 @@ internal fun formatPercent(fraction: Double?): String =
 internal fun formatTemperature(value: Double?): String =
     if (value != null && value.isFinite()) "${value.roundToInt()}°" else "--°"
 
+internal fun formatTemperatureValue(value: Double?): String =
+    if (value != null && value.isFinite()) value.roundToInt().toString() else "--"
+
 internal fun formatVisibility(km: Double?): String =
     if (km != null && km.isFinite()) "${km.roundToInt()} km" else "--"
 
 internal fun formatPressure(pascal: Double?): String =
     if (pascal != null && pascal.isFinite()) "${(pascal / 100).roundToInt()} hPa" else "--"
+
+internal fun formatRadiation(value: Double?): String =
+    if (value != null && value.isFinite()) "${value.roundToInt()} W/m²" else "--"
 
 internal fun formatWindSpeed(speed: Double?): String =
     if (speed != null && speed.isFinite()) "${formatNumber(speed)} m/s" else "--"
@@ -42,19 +57,45 @@ internal fun formatUltraviolet(current: CurrentWeather): String {
 internal fun formatPm25(value: Double?): String =
     if (value != null && value.isFinite()) "${value.roundToInt()} μg/m³" else "--"
 
-internal fun windDirectionLabel(direction: Double?): String {
-    if (direction == null || !direction.isFinite()) return ""
-    return windDirections[((direction % 360 + 360) % 360 / 22.5).roundToInt() % 16] + "风"
+private fun windDirectionIndex(direction: Double?): Int? {
+    if (direction == null || !direction.isFinite()) return null
+    return ((direction % 360 + 360) % 360 / 22.5).roundToInt() % 16
+}
+
+internal fun windDirectionName(direction: Double?): String =
+    windDirectionIndex(direction)?.let { windDirections[it] }.orEmpty()
+
+internal fun windDirectionLabel(direction: Double?): String =
+    windDirectionName(direction).let { if (it.isBlank()) "" else it + "风" }
+
+private val beaufortThresholds = doubleArrayOf(
+    0.3, 1.6, 3.4, 5.5, 8.0, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7,
+)
+
+internal fun beaufortLevel(speed: Double?): Int? {
+    if (speed == null || !speed.isFinite() || speed < 0.0) return null
+    var level = 0
+    for (threshold in beaufortThresholds) {
+        if (speed >= threshold) level++ else break
+    }
+    return level
+}
+
+internal fun windStrengthLabel(speed: Double?, direction: Double?): String {
+    val level = beaufortLevel(speed) ?: return "--"
+    val name = windDirectionName(direction)
+    return if (name.isBlank()) "${level}级" else "${name}风${level}级"
+}
+
+internal fun gustLabel(speed: Double?): String {
+    val level = beaufortLevel(speed) ?: return "阵风--"
+    return "阵风${level}级"
 }
 
 internal fun windLabel(speed: Double?, direction: Double?): String {
     if (speed == null || !speed.isFinite()) return "--"
-    val directionText = if (direction != null && direction.isFinite()) {
-        windDirections[((direction % 360 + 360) % 360 / 22.5).roundToInt() % 16]
-    } else {
-        ""
-    }
-    return listOf(directionText, formatWindSpeed(speed)).filter(String::isNotBlank).joinToString(" ")
+    val name = windDirectionName(direction)
+    return listOf(name, formatWindSpeed(speed)).filter(String::isNotBlank).joinToString(" ")
 }
 
 internal fun formatClock(timestamp: Long): String =
@@ -102,4 +143,55 @@ internal fun skyconIcon(skycon: String): ImageVector = when {
     skycon.contains("WIND") -> WeatherIcons.Air
     skycon == "CLEAR_DAY" || skycon == "CLEAR_NIGHT" -> WeatherIcons.WbSunny
     else -> WeatherIcons.Cloud
+}
+
+/**
+ * 生活指南：紫外线、舒适度取自彩云 life_index；其余按通行的气象经验规则由温湿度、风、降水、AQI 推导。
+ */
+internal fun lifeTips(current: CurrentWeather): List<LifeTip> {
+    val temp = (current.apparentTemperature ?: current.temperature)?.takeIf { it.isFinite() }
+    val rainy = current.skycon.contains("RAIN") || current.skycon.contains("STORM")
+    val snowy = current.skycon.contains("SNOW")
+    val clothing = when {
+        temp == null -> "--"
+        temp >= 28 -> "炎热"
+        temp >= 24 -> "舒适"
+        temp >= 18 -> "温暖"
+        temp >= 12 -> "微凉"
+        temp >= 6 -> "较冷"
+        temp >= 0 -> "寒冷"
+        else -> "严寒"
+    }
+    val sport = when {
+        current.aqi != null && current.aqi > 200 -> "不宜"
+        current.aqi != null && current.aqi > 150 -> "较不宜"
+        rainy || snowy -> "不宜"
+        else -> "适宜"
+    }
+    val fishing = when {
+        current.windSpeed != null && current.windSpeed >= 8.0 -> "不宜"
+        rainy || snowy -> "不宜"
+        else -> "适宜"
+    }
+    val drying = when {
+        rainy || snowy -> "不宜"
+        current.humidity != null && current.humidity >= 0.85 -> "不宜"
+        current.humidity != null && current.humidity >= 0.7 -> "较不宜"
+        else -> "适宜"
+    }
+    val coldRisk = when {
+        temp != null && temp <= 5 -> "易发"
+        rainy || snowy -> "较易发"
+        else -> "少发"
+    }
+    return listOf(
+        LifeTip(WeatherIcons.WbSunny, Color(0xFFF9A825), current.ultravioletDescription.ifBlank { "--" }, "紫外线"),
+        LifeTip(WeatherIcons.SentimentSatisfied, Color(0xFF009E6A), current.comfortDescription.ifBlank { "--" }, "舒适度"),
+        LifeTip(WeatherIcons.Checkroom, Color(0xFF3F7FD1), clothing, "穿衣"),
+        LifeTip(WeatherIcons.DirectionsRun, Color(0xFFEF6C00), sport, "运动"),
+        LifeTip(WeatherIcons.WaterDrop, Color(0xFF2F9FD0), fishing, "钓鱼"),
+        LifeTip(WeatherIcons.Umbrella, Color(0xFF8E5BD1), drying, "晾晒"),
+        LifeTip(WeatherIcons.Masks, Color(0xFFD9534F), coldRisk, "感冒"),
+        LifeTip(WeatherIcons.Eco, aqiLevelColor(current.aqi, false), aqiLevelLabel(current.aqi, current.aqiDescription), "空气质量"),
+    )
 }

@@ -16,6 +16,27 @@ import androidx.compose.ui.unit.dp
  * 路径数据来自 AndroidX material-icons（Apache-2.0）。
  */
 internal object WeatherIcons {
+    val Add: ImageVector by lazy {
+        weatherIcon(name = "Filled.Add") {
+        weatherPath {
+        moveTo(19.0f, 13.0f)
+        horizontalLineToRelative(-6.0f)
+        verticalLineToRelative(6.0f)
+        horizontalLineToRelative(-2.0f)
+        verticalLineToRelative(-6.0f)
+        horizontalLineTo(5.0f)
+        verticalLineToRelative(-2.0f)
+        horizontalLineToRelative(6.0f)
+        verticalLineTo(5.0f)
+        horizontalLineToRelative(2.0f)
+        verticalLineToRelative(6.0f)
+        horizontalLineToRelative(6.0f)
+        verticalLineToRelative(2.0f)
+        close()
+        }
+        }
+    }
+
     val ArrowDropDown: ImageVector by lazy {
         weatherIcon(name = "Filled.ArrowDropDown") {
         weatherPath {
@@ -574,6 +595,301 @@ internal object WeatherIcons {
         lineTo(11.0f, 7.0f)
         horizontalLineToRelative(2.0f)
         verticalLineToRelative(2.0f)
+        close()
+        }
+        }
+    }
+
+    val Thermostat: ImageVector by lazy {
+        weatherIcon(name = "Filled.Thermostat") {
+        weatherPath {
+        moveTo(15.0f, 13.0f)
+        verticalLineTo(5.0f)
+        curveToRelative(0.0f, -1.66f, -1.34f, -3.0f, -3.0f, -3.0f)
+        reflectiveCurveTo(9.0f, 3.34f, 9.0f, 5.0f)
+        verticalLineToRelative(8.0f)
+        curveToRelative(-1.21f, 0.91f, -2.0f, 2.37f, -2.0f, 4.0f)
+        curveToRelative(0.0f, 2.76f, 2.24f, 5.0f, 5.0f, 5.0f)
+        reflectiveCurveToRelative(5.0f, -2.24f, 5.0f, -5.0f)
+        curveTo(17.0f, 15.37f, 16.21f, 13.91f, 15.0f, 13.0f)
+        close()
+        moveTo(11.0f, 11.0f)
+        verticalLineTo(5.0f)
+        curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
+        reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(-1.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(1.0f)
+        verticalLineToRelative(1.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(-1.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(1.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineTo(11.0f)
+        close()
+        }
+        }
+    }
+
+    val Eco: ImageVector by lazy {
+        weatherIcon(name = "Filled.Eco") {
+        weatherPath {
+        moveTo(6.05f, 8.05f)
+        curveToRelative(-2.73f, 2.73f, -2.73f, 7.15f, -0.02f, 9.88f)
+        curveToRelative(1.47f, -3.4f, 4.09f, -6.24f, 7.36f, -7.93f)
+        curveToRelative(-2.77f, 2.34f, -4.71f, 5.61f, -5.39f, 9.32f)
+        curveToRelative(2.6f, 1.23f, 5.8f, 0.78f, 7.95f, -1.37f)
+        curveTo(19.43f, 14.47f, 20.0f, 4.0f, 20.0f, 4.0f)
+        reflectiveCurveTo(9.53f, 4.57f, 6.05f, 8.05f)
+        close()
+        }
+        }
+    }
+
+    val Checkroom: ImageVector by lazy {
+        weatherIcon(name = "Filled.Checkroom") {
+        weatherPath {
+        moveTo(21.6f, 18.2f)
+        lineTo(13.0f, 11.75f)
+        verticalLineToRelative(-0.91f)
+        curveToRelative(1.65f, -0.49f, 2.8f, -2.17f, 2.43f, -4.05f)
+        curveToRelative(-0.26f, -1.31f, -1.3f, -2.4f, -2.61f, -2.7f)
+        curveTo(10.54f, 3.57f, 8.5f, 5.3f, 8.5f, 7.5f)
+        horizontalLineToRelative(2.0f)
+        curveTo(10.5f, 6.67f, 11.17f, 6.0f, 12.0f, 6.0f)
+        reflectiveCurveToRelative(1.5f, 0.67f, 1.5f, 1.5f)
+        curveToRelative(0.0f, 0.84f, -0.69f, 1.52f, -1.53f, 1.5f)
+        curveTo(11.43f, 8.99f, 11.0f, 9.45f, 11.0f, 9.99f)
+        verticalLineToRelative(1.76f)
+        lineTo(2.4f, 18.2f)
+        curveTo(1.63f, 18.78f, 2.04f, 20.0f, 3.0f, 20.0f)
+        horizontalLineToRelative(9.0f)
+        horizontalLineToRelative(9.0f)
+        curveTo(21.96f, 20.0f, 22.37f, 18.78f, 21.6f, 18.2f)
+        close()
+        moveTo(6.0f, 18.0f)
+        lineToRelative(6.0f, -4.5f)
+        lineToRelative(6.0f, 4.5f)
+        horizontalLineTo(6.0f)
+        close()
+        }
+        }
+    }
+
+    val DirectionsRun: ImageVector by lazy {
+        weatherIcon(name = "Filled.DirectionsRun") {
+        weatherPath {
+        moveTo(13.49f, 5.48f)
+        curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+        reflectiveCurveToRelative(-0.9f, -2.0f, -2.0f, -2.0f)
+        reflectiveCurveToRelative(-2.0f, 0.9f, -2.0f, 2.0f)
+        reflectiveCurveToRelative(0.9f, 2.0f, 2.0f, 2.0f)
+        close()
+        moveTo(9.89f, 19.38f)
+        lineToRelative(1.0f, -4.4f)
+        lineToRelative(2.1f, 2.0f)
+        verticalLineToRelative(6.0f)
+        horizontalLineToRelative(2.0f)
+        verticalLineToRelative(-7.5f)
+        lineToRelative(-2.1f, -2.0f)
+        lineToRelative(0.6f, -3.0f)
+        curveToRelative(1.3f, 1.5f, 3.3f, 2.5f, 5.5f, 2.5f)
+        verticalLineToRelative(-2.0f)
+        curveToRelative(-1.9f, 0.0f, -3.5f, -1.0f, -4.3f, -2.4f)
+        lineToRelative(-1.0f, -1.6f)
+        curveToRelative(-0.4f, -0.6f, -1.0f, -1.0f, -1.7f, -1.0f)
+        curveToRelative(-0.3f, 0.0f, -0.5f, 0.1f, -0.8f, 0.1f)
+        lineToRelative(-5.2f, 2.2f)
+        verticalLineToRelative(4.7f)
+        horizontalLineToRelative(2.0f)
+        verticalLineToRelative(-3.4f)
+        lineToRelative(1.8f, -0.7f)
+        lineToRelative(-1.6f, 8.1f)
+        lineToRelative(-4.9f, -1.0f)
+        lineToRelative(-0.4f, 2.0f)
+        lineToRelative(7.0f, 1.4f)
+        close()
+        }
+        }
+    }
+
+    val Umbrella: ImageVector by lazy {
+        weatherIcon(name = "Filled.Umbrella") {
+        weatherPath {
+        moveTo(14.5f, 6.92f)
+        lineTo(13.0f, 5.77f)
+        verticalLineTo(3.88f)
+        verticalLineTo(3.4f)
+        curveToRelative(0.0f, -0.26f, 0.22f, -0.48f, 0.5f, -0.48f)
+        curveToRelative(0.28f, 0.0f, 0.5f, 0.21f, 0.5f, 0.48f)
+        verticalLineTo(4.0f)
+        horizontalLineToRelative(2.0f)
+        verticalLineTo(3.4f)
+        curveTo(16.0f, 2.07f, 14.88f, 1.0f, 13.5f, 1.0f)
+        curveTo(12.12f, 1.0f, 11.0f, 2.07f, 11.0f, 3.4f)
+        verticalLineToRelative(0.48f)
+        verticalLineToRelative(1.89f)
+        lineTo(9.5f, 6.92f)
+        lineTo(6.0f, 6.07f)
+        lineToRelative(5.05f, 15.25f)
+        curveTo(11.2f, 21.77f, 11.6f, 22.0f, 12.0f, 22.0f)
+        reflectiveCurveToRelative(0.8f, -0.23f, 0.95f, -0.69f)
+        lineTo(18.0f, 6.07f)
+        lineTo(14.5f, 6.92f)
+        close()
+        moveTo(13.28f, 8.5f)
+        lineToRelative(0.76f, 0.58f)
+        lineToRelative(0.92f, -0.23f)
+        lineTo(13.0f, 14.8f)
+        verticalLineTo(8.29f)
+        lineTo(13.28f, 8.5f)
+        close()
+        moveTo(9.96f, 9.09f)
+        lineToRelative(0.76f, -0.58f)
+        lineTo(11.0f, 8.29f)
+        verticalLineToRelative(6.51f)
+        lineTo(9.03f, 8.86f)
+        lineTo(9.96f, 9.09f)
+        close()
+        }
+        }
+    }
+
+    val SentimentSatisfied: ImageVector by lazy {
+        weatherIcon(name = "Filled.SentimentSatisfied") {
+        weatherPath {
+        moveTo(15.5f, 9.5f)
+        moveToRelative(-1.5f, 0.0f)
+        arcToRelative(1.5f, 1.5f, 0.0f, true, true, 3.0f, 0.0f)
+        arcToRelative(1.5f, 1.5f, 0.0f, true, true, -3.0f, 0.0f)
+        }
+        weatherPath {
+        moveTo(8.5f, 9.5f)
+        moveToRelative(-1.5f, 0.0f)
+        arcToRelative(1.5f, 1.5f, 0.0f, true, true, 3.0f, 0.0f)
+        arcToRelative(1.5f, 1.5f, 0.0f, true, true, -3.0f, 0.0f)
+        }
+        weatherPath {
+        moveTo(11.99f, 2.0f)
+        curveTo(6.47f, 2.0f, 2.0f, 6.48f, 2.0f, 12.0f)
+        reflectiveCurveToRelative(4.47f, 10.0f, 9.99f, 10.0f)
+        curveTo(17.52f, 22.0f, 22.0f, 17.52f, 22.0f, 12.0f)
+        reflectiveCurveTo(17.52f, 2.0f, 11.99f, 2.0f)
+        close()
+        moveTo(12.0f, 20.0f)
+        curveToRelative(-4.42f, 0.0f, -8.0f, -3.58f, -8.0f, -8.0f)
+        reflectiveCurveToRelative(3.58f, -8.0f, 8.0f, -8.0f)
+        reflectiveCurveToRelative(8.0f, 3.58f, 8.0f, 8.0f)
+        reflectiveCurveToRelative(-3.58f, 8.0f, -8.0f, 8.0f)
+        close()
+        moveTo(12.0f, 16.0f)
+        curveToRelative(-0.73f, 0.0f, -1.38f, -0.18f, -1.96f, -0.52f)
+        curveToRelative(-0.12f, 0.14f, -0.86f, 0.98f, -1.01f, 1.15f)
+        curveToRelative(0.86f, 0.55f, 1.87f, 0.87f, 2.97f, 0.87f)
+        curveToRelative(1.11f, 0.0f, 2.12f, -0.33f, 2.98f, -0.88f)
+        curveToRelative(-0.97f, -1.09f, -0.01f, -0.02f, -1.01f, -1.15f)
+        curveToRelative(-0.59f, 0.35f, -1.24f, 0.53f, -1.97f, 0.53f)
+        close()
+        }
+        }
+    }
+
+    val Masks: ImageVector by lazy {
+        weatherIcon(name = "Filled.Masks") {
+        weatherPath {
+        moveTo(19.5f, 6.0f)
+        curveToRelative(-1.31f, 0.0f, -2.37f, 1.01f, -2.48f, 2.3f)
+        curveTo(15.14f, 7.8f, 14.18f, 6.5f, 12.0f, 6.5f)
+        curveToRelative(-2.19f, 0.0f, -3.14f, 1.3f, -5.02f, 1.8f)
+        curveTo(6.87f, 7.02f, 5.81f, 6.0f, 4.5f, 6.0f)
+        curveTo(3.12f, 6.0f, 2.0f, 7.12f, 2.0f, 8.5f)
+        verticalLineTo(9.0f)
+        curveToRelative(0.0f, 6.0f, 3.6f, 7.81f, 6.52f, 7.98f)
+        curveTo(9.53f, 17.62f, 10.72f, 18.0f, 12.0f, 18.0f)
+        reflectiveCurveToRelative(2.47f, -0.38f, 3.48f, -1.02f)
+        curveTo(18.4f, 16.81f, 22.0f, 15.0f, 22.0f, 9.0f)
+        verticalLineTo(8.5f)
+        curveTo(22.0f, 7.12f, 20.88f, 6.0f, 19.5f, 6.0f)
+        close()
+        moveTo(3.5f, 9.0f)
+        verticalLineTo(8.5f)
+        curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
+        reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
+        verticalLineToRelative(3.0f)
+        curveToRelative(0.0f, 1.28f, 0.38f, 2.47f, 1.01f, 3.48f)
+        curveTo(4.99f, 14.27f, 3.5f, 12.65f, 3.5f, 9.0f)
+        close()
+        moveTo(20.5f, 9.0f)
+        curveToRelative(0.0f, 3.65f, -1.49f, 5.27f, -3.01f, 5.98f)
+        curveToRelative(0.64f, -1.01f, 1.01f, -2.2f, 1.01f, -3.48f)
+        verticalLineToRelative(-3.0f)
+        curveToRelative(0.0f, -0.55f, 0.45f, -1.0f, 1.0f, -1.0f)
+        reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
+        verticalLineTo(9.0f)
+        close()
+        moveTo(10.69f, 10.48f)
+        curveToRelative(-0.44f, 0.26f, -0.96f, 0.56f, -1.69f, 0.76f)
+        verticalLineTo(10.2f)
+        curveToRelative(0.48f, -0.17f, 0.84f, -0.38f, 1.18f, -0.58f)
+        curveTo(10.72f, 9.3f, 11.23f, 9.0f, 12.0f, 9.0f)
+        reflectiveCurveToRelative(1.27f, 0.3f, 1.8f, 0.62f)
+        curveToRelative(0.34f, 0.2f, 0.71f, 0.42f, 1.2f, 0.59f)
+        verticalLineToRelative(1.04f)
+        curveToRelative(-0.75f, -0.21f, -1.26f, -0.51f, -1.71f, -0.78f)
+        curveTo(12.83f, 10.2f, 12.49f, 10.0f, 12.0f, 10.0f)
+        curveTo(11.51f, 10.0f, 11.16f, 10.2f, 10.69f, 10.48f)
+        close()
+        }
+        }
+    }
+
+    val Speed: ImageVector by lazy {
+        weatherIcon(name = "Filled.Speed") {
+        weatherPath {
+        moveTo(20.38f, 8.57f)
+        lineToRelative(-1.23f, 1.85f)
+        arcToRelative(8.0f, 8.0f, 0.0f, false, true, -0.22f, 7.58f)
+        lineTo(5.07f, 18.0f)
+        arcTo(8.0f, 8.0f, 0.0f, false, true, 15.58f, 6.85f)
+        lineToRelative(1.85f, -1.23f)
+        arcTo(10.0f, 10.0f, 0.0f, false, false, 3.35f, 19.0f)
+        arcToRelative(2.0f, 2.0f, 0.0f, false, false, 1.72f, 1.0f)
+        horizontalLineToRelative(13.85f)
+        arcToRelative(2.0f, 2.0f, 0.0f, false, false, 1.74f, -1.0f)
+        arcToRelative(10.0f, 10.0f, 0.0f, false, false, -0.27f, -10.44f)
+        close()
+        moveTo(10.59f, 15.41f)
+        arcToRelative(2.0f, 2.0f, 0.0f, false, false, 2.83f, 0.0f)
+        lineToRelative(5.66f, -8.49f)
+        lineToRelative(-8.49f, 5.66f)
+        arcToRelative(2.0f, 2.0f, 0.0f, false, false, 0.0f, 2.83f)
+        close()
+        }
+        }
+    }
+
+    val Visibility: ImageVector by lazy {
+        weatherIcon(name = "Filled.Visibility") {
+        weatherPath {
+        moveTo(12.0f, 4.5f)
+        curveTo(7.0f, 4.5f, 2.73f, 7.61f, 1.0f, 12.0f)
+        curveToRelative(1.73f, 4.39f, 6.0f, 7.5f, 11.0f, 7.5f)
+        reflectiveCurveToRelative(9.27f, -3.11f, 11.0f, -7.5f)
+        curveToRelative(-1.73f, -4.39f, -6.0f, -7.5f, -11.0f, -7.5f)
+        close()
+        moveTo(12.0f, 17.0f)
+        curveToRelative(-2.76f, 0.0f, -5.0f, -2.24f, -5.0f, -5.0f)
+        reflectiveCurveToRelative(2.24f, -5.0f, 5.0f, -5.0f)
+        reflectiveCurveToRelative(5.0f, 2.24f, 5.0f, 5.0f)
+        reflectiveCurveToRelative(-2.24f, 5.0f, -5.0f, 5.0f)
+        close()
+        moveTo(12.0f, 9.0f)
+        curveToRelative(-1.66f, 0.0f, -3.0f, 1.34f, -3.0f, 3.0f)
+        reflectiveCurveToRelative(1.34f, 3.0f, 3.0f, 3.0f)
+        reflectiveCurveToRelative(3.0f, -1.34f, 3.0f, -3.0f)
+        reflectiveCurveToRelative(-1.34f, -3.0f, -3.0f, -3.0f)
         close()
         }
         }

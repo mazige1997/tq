@@ -20,14 +20,18 @@ data class CurrentWeather(
     val cloudrate: Double?,
     val windSpeed: Double?,
     val windDirection: Double?,
+    val gust: Double?,
+    val dewpoint: Double?,
     val visibility: Double?,
     val pressure: Double?,
+    val dswrf: Double?,
     val aqi: Double?,
     val aqiDescription: String,
     val pm25: Double?,
     val pm10: Double?,
     val ultravioletIndex: Int?,
     val ultravioletDescription: String,
+    val comfortDescription: String,
 )
 
 @Immutable
@@ -99,6 +103,7 @@ private fun JSONObject.toCurrentWeather(): CurrentWeather {
     val wind = optJSONObject("wind")
     val air = optJSONObject("air_quality")
     val ultraviolet = optJSONObject("life_index")?.optJSONObject("ultraviolet")
+    val comfort = optJSONObject("life_index")?.optJSONObject("comfort")
     val skycon = stringOrNull("skycon").orEmpty()
     val uvIndex = if (ultraviolet != null && ultraviolet.has("index") && !ultraviolet.isNull("index")) {
         ultraviolet.optInt("index", -1).takeIf { it >= 0 }
@@ -114,14 +119,18 @@ private fun JSONObject.toCurrentWeather(): CurrentWeather {
         cloudrate = doubleOrNull("cloudrate"),
         windSpeed = wind?.doubleOrNull("speed"),
         windDirection = wind?.doubleOrNull("direction"),
+        gust = doubleOrNull("gust"),
+        dewpoint = doubleOrNull("dewpoint"),
         visibility = doubleOrNull("visibility"),
         pressure = doubleOrNull("pressure"),
+        dswrf = doubleOrNull("dswrf"),
         aqi = air?.optJSONObject("aqi")?.doubleOrNull("chn"),
         aqiDescription = air?.optJSONObject("description")?.stringOrNull("chn").orEmpty(),
         pm25 = air?.doubleOrNull("pm25"),
         pm10 = air?.doubleOrNull("pm10"),
         ultravioletIndex = uvIndex,
         ultravioletDescription = ultraviolet?.stringOrNull("desc").orEmpty(),
+        comfortDescription = comfort?.stringOrNull("desc").orEmpty(),
     )
 }
 

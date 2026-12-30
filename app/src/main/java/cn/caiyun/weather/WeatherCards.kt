@@ -7,13 +7,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,7 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -29,132 +36,595 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+private data class HeroMetric(
+    val icon: ImageVector,
+    val value: String,
+    val label: String,
+    val onClick: () -> Unit,
+)
+
+private data class MetricDetail(
+    val title: String,
+    val rows: List<Pair<String, String>>,
+)
+
+/**
+ * 仿彩云天气首页主视觉：居中大温度、天气现象、2x2 半透明毛玻璃指标卡（宽屏为 1x4）、
+ * 虚线“添加城市”按钮。背景渐变与天际线由外层容器绘制。
+ */
 @Composable
-internal fun WeatherHeroCard(current: CurrentWeather, today: DailyForecast?, modifier: Modifier = Modifier) {
-    val layout = LocalWeatherLayout.current
-    val darkTheme = isSystemInDarkTheme()
-    val gradient = remember(current.skycon, darkTheme) { heroGradient(current.skycon, darkTheme) }
-    val contentColor = Color.White
+internal fun WeatherHeroSection(
+    current: CurrentWeather,
+    today: DailyForecast?,
+    wide: Boolean,
+    onAddCity: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var detail by remember { mutableStateOf<MetricDetail?>(null) }
+    val todayRange = if (today?.tempMax != null && today.tempMin != null) {
+        "最高 ${formatTemperature(today.tempMax)} · 最低 ${formatTemperature(today.tempMin)}"
+    } else {
+        null
+    }
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.verticalGradient(gradient))
-            .padding(layout.cardPadding + 4.dp),
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = current.condition,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentColor.copy(alpha = 0.92f),
-                )
-                Text(
-                    text = formatTemperature(current.temperature),
-                    style = MaterialTheme.typography.displayLarge,
-                    fontWeight = FontWeight.Light,
-                    color = contentColor,
-                )
-                val todayRange = if (today != null && today.tempMax != null && today.tempMin != null) {
-                    "最高 ${formatTemperature(today.tempMax)}  最低 ${formatTemperature(today.tempMin)}"
-                } else {
-                    null
-                }
-                val summary = listOfNotNull(
-                    todayRange,
-                    current.apparentTemperature?.let { "体感 ${formatTemperature(it)}" },
-                ).joinToString("  ·  ")
-                if (summary.isNotEmpty()) {
-                    Text(
-                        text = summary,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = contentColor.copy(alpha = 0.88f),
-                    )
-                }
-            }
+        Row(verticalAlignment = Alignment.Top) {
+            Text(
+                text = formatTemperatureValue(current.temperature),
+                fontSize = if (wide) 116.sp else 100.sp,
+                lineHeight = if (wide) 120.sp else 104.sp,
+                fontWeight = FontWeight.Light,
+                color = Color.White,
+            )
+            Text(
+                text = "°",
+                fontSize = if (wide) 50.sp else 42.sp,
+                lineHeight = if (wide) 54.sp else 46.sp,
+                fontWeight = FontWeight.Light,
+                color = Color.White,
+                modifier = Modifier.padding(top = if (wide) 14.dp else 10.dp),
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable { detail = conditionDetail(current, today) }
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
             Icon(
                 imageVector = skyconIcon(current.skycon),
                 contentDescription = null,
-                tint = contentColor.copy(alpha = 0.92f),
-                modifier = Modifier.size(if (layout.isCompact) 76.dp else 96.dp),
+                tint = Color.White,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = current.condition,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+            )
+            Icon(
+                imageVector = WeatherIcons.ArrowDropDown,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.size(20.dp).rotate(-90f),
+            )
+        }
+        if (todayRange != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = todayRange,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.86f),
             )
         }
         Spacer(Modifier.height(18.dp))
-        HorizontalDivider(color = contentColor.copy(alpha = 0.18f))
-        Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeroMetric("湿度", formatPercent(current.humidity), contentColor, Modifier.weight(1f))
+        val metrics = listOf(
             HeroMetric(
-                label = windDirectionLabel(current.windDirection).ifBlank { "风速" },
-                value = formatWindSpeed(current.windSpeed),
-                color = contentColor,
-                modifier = Modifier.weight(1f),
+                icon = WeatherIcons.Thermostat,
+                value = formatTemperature(current.apparentTemperature),
+                label = "体感",
+                onClick = {
+                    detail = MetricDetail(
+                        title = "体感温度",
+                        rows = listOf(
+                            "体感温度" to formatTemperature(current.apparentTemperature),
+                            "实际温度" to formatTemperature(current.temperature),
+                            "露点温度" to formatTemperature(current.dewpoint),
+                        ),
+                    )
+                },
+            ),
+            HeroMetric(
+                icon = WeatherIcons.Air,
+                value = windStrengthLabel(current.windSpeed, current.windDirection),
+                label = gustLabel(current.gust),
+                onClick = {
+                    detail = MetricDetail(
+                        title = "风",
+                        rows = listOf(
+                            "风向" to windDirectionLabel(current.windDirection).ifBlank { "--" },
+                            "风速" to formatWindSpeed(current.windSpeed),
+                            "阵风" to gustLabel(current.gust),
+                            "风力等级" to (beaufortLevel(current.windSpeed)?.let { "$it 级" } ?: "--"),
+                        ),
+                    )
+                },
+            ),
+            HeroMetric(
+                icon = WeatherIcons.WaterDrop,
+                value = formatPercent(current.humidity),
+                label = "湿度",
+                onClick = {
+                    detail = MetricDetail(
+                        title = "湿度",
+                        rows = listOf(
+                            "相对湿度" to formatPercent(current.humidity),
+                            "露点温度" to formatTemperature(current.dewpoint),
+                            "云量" to formatPercent(current.cloudrate),
+                        ),
+                    )
+                },
+            ),
+            HeroMetric(
+                icon = WeatherIcons.Eco,
+                value = aqiHeroValue(current),
+                label = "空气质量",
+                onClick = {
+                    detail = MetricDetail(
+                        title = "空气质量",
+                        rows = listOf(
+                            "AQI" to (current.aqi?.takeIf { it.isFinite() }?.roundToInt()?.toString() ?: "--"),
+                            "等级" to aqiLevelLabel(current.aqi, current.aqiDescription),
+                            "PM2.5" to formatPm25(current.pm25),
+                            "PM10" to formatPm25(current.pm10),
+                        ),
+                    )
+                },
+            ),
+        )
+        if (wide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                metrics.forEach { metric -> FrostedMetricCard(metric, Modifier.weight(1f)) }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                metrics.chunked(2).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowItems.forEach { metric -> FrostedMetricCard(metric, Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        AddCityButton(onClick = onAddCity)
+    }
+
+    detail?.let { selected ->
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            title = { Text(selected.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    selected.rows.forEach { (label, value) ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = value,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { detail = null }) { Text("关闭") } },
+        )
+    }
+}
+
+private fun aqiHeroValue(current: CurrentWeather): String {
+    val label = aqiLevelLabel(current.aqi, current.aqiDescription).removeSuffix("污染")
+    val value = current.aqi?.takeIf { it.isFinite() }?.roundToInt()?.toString()
+    return if (value != null) "$value $label" else label
+}
+
+private fun conditionDetail(current: CurrentWeather, today: DailyForecast?): MetricDetail {
+    val rows = buildList {
+        add("天气现象" to current.condition)
+        add("当前温度" to formatTemperature(current.temperature))
+        add("体感温度" to formatTemperature(current.apparentTemperature))
+        if (today?.tempMax != null && today.tempMin != null) {
+            add("今日范围" to "${formatTemperature(today.tempMin)} ~ ${formatTemperature(today.tempMax)}")
+        }
+        add("相对湿度" to formatPercent(current.humidity))
+        add("能见度" to formatVisibility(current.visibility))
+        add("气压" to formatPressure(current.pressure))
+    }
+    return MetricDetail("当前天气", rows)
+}
+
+@Composable
+private fun FrostedMetricCard(metric: HeroMetric, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .height(74.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(Color.White.copy(alpha = 0.16f))
+            .clickable(onClick = metric.onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = metric.icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.9f),
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = metric.value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            HeroMetric("能见度", formatVisibility(current.visibility), contentColor, Modifier.weight(1f))
+            Text(
+                text = metric.label,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.76f),
+                maxLines = 1,
+            )
+        }
+        Icon(
+            imageVector = WeatherIcons.ArrowDropDown,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp).rotate(-90f),
+        )
+    }
+}
+
+@Composable
+private fun AddCityButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(46.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                color = Color.White.copy(alpha = 0.78f),
+                radius = size.minDimension / 2f - 1.5.dp.toPx(),
+                style = Stroke(
+                    width = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(
+                        floatArrayOf(6.dp.toPx(), 5.dp.toPx()),
+                        0f,
+                    ),
+                ),
+            )
+        }
+        Icon(
+            imageVector = WeatherIcons.Add,
+            contentDescription = "添加城市",
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 4.dp, end = 4.dp)
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFFF5252)),
+        )
+    }
+}
+
+@Composable
+internal fun RefreshPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
+        modifier = modifier.clip(CircleShape).clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = WeatherIcons.Refresh,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "刷新天气",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }
 
 @Composable
-private fun HeroMetric(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Column(modifier) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = color,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = color.copy(alpha = 0.78f),
-            maxLines = 1,
+internal fun KeypointCard(keypoint: String, modifier: Modifier = Modifier) {
+    val layout = LocalWeatherLayout.current
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(layout.cardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = WeatherIcons.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = keypoint,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AlertBannerCard(
+    alert: WeatherAlert,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+) {
+    val layout = LocalWeatherLayout.current
+    var showDetail by remember { mutableStateOf(false) }
+    val dark = isSystemInDarkTheme()
+    val container = if (dark) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color(0xFFE8F7EF)
+    val accent = if (dark) MaterialTheme.colorScheme.primary else Color(0xFF009E6A)
+    val content = if (dark) MaterialTheme.colorScheme.onPrimaryContainer else Color(0xFF16332A)
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = container),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(layout.cardPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = WeatherIcons.Warning,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = alert.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = content,
+                    maxLines = if (expanded) 3 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (alert.description.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = alert.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = content.copy(alpha = 0.82f),
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (!expanded) {
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = accent,
+                    contentColor = Color.White,
+                    modifier = Modifier.clip(CircleShape).clickable { showDetail = true },
+                ) {
+                    Text(
+                        text = "详情",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+    if (showDetail) {
+        AlertDialog(
+            onDismissRequest = { showDetail = false },
+            title = { Text(alert.title) },
+            text = {
+                Column {
+                    if (alert.severity.isNotBlank()) {
+                        Text(
+                            text = "预警等级：${alert.severity}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    Text(
+                        text = alert.description.ifBlank { "暂无详细描述" },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDetail = false }) { Text("关闭") } },
         )
     }
 }
 
 @Composable
-internal fun HourlyForecastCard(hourly: List<HourlyForecast>, modifier: Modifier = Modifier) {
+internal fun AlertsTabContent(alerts: List<WeatherAlert>, modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
-    if (hourly.isEmpty()) return
+    if (alerts.isEmpty()) {
+        Card(
+            modifier = modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(layout.cardPadding + 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = WeatherIcons.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "当前暂无气象预警",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "请留意天气变化，下拉可刷新最新预警信息。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(layout.cardSpacing)) {
+        alerts.forEach { alert -> AlertBannerCard(alert, expanded = true) }
+    }
+}
+
+@Composable
+internal fun DailyMiniStripCard(
+    daily: List<DailyForecast>,
+    todayAqi: Double?,
+    aqiDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    if (daily.isEmpty()) return
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
-            Text(
-                text = "逐小时预报",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(if (layout.isCompact) 10.dp else 14.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(if (layout.isCompact) 22.dp else 28.dp)) {
-                itemsIndexed(hourly.take(24), key = { index, _ -> index }) { index, item ->
-                    HourlyColumn(item, isNow = index == 0)
+        LazyRow(
+            contentPadding = PaddingValues(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            itemsIndexed(daily, key = { index, _ -> index }) { index, day ->
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                ) {
+                    Column(Modifier.width(150.dp).padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${formatTemperature(day.tempMin)}~${formatTemperature(day.tempMax)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                imageVector = skyconIcon(day.skycon),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = day.dateLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (index == 0 && todayAqi != null) {
+                                Spacer(Modifier.width(6.dp))
+                                AqiTag(todayAqi, aqiDescription)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = WeatherBridge.describeSkycon(day.skycon).ifBlank { "--" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -162,37 +632,90 @@ internal fun HourlyForecastCard(hourly: List<HourlyForecast>, modifier: Modifier
 }
 
 @Composable
-private fun HourlyColumn(item: HourlyForecast, isNow: Boolean) {
-    val rain = item.skycon.contains("RAIN") || item.skycon.contains("STORM") ||
-        (item.precipitationProbability ?: 0.0) >= 0.4
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun AqiTag(aqi: Double, description: String) {
+    val dark = isSystemInDarkTheme()
+    val color = aqiLevelColor(aqi, dark)
+    val label = aqiLevelLabel(aqi, description).removeSuffix("污染")
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = color.copy(alpha = 0.16f),
+        contentColor = color,
+    ) {
         Text(
-            text = if (isNow) "现在" else item.timeLabel,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (isNow) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isNow) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        Icon(
-            imageVector = skyconIcon(item.skycon),
-            contentDescription = null,
-            tint = if (rain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = formatTemperature(item.temperature),
-            style = MaterialTheme.typography.titleSmall,
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
-        Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) {
-            val probability = item.precipitationProbability
-            if (probability != null && probability.isFinite() && probability > 0.05) {
+    }
+}
+
+@Composable
+internal fun HourlyScrollCard(hourly: List<HourlyForecast>, modifier: Modifier = Modifier) {
+    val layout = LocalWeatherLayout.current
+    val items = remember(hourly) { hourly.take(24) }
+    if (items.isEmpty()) return
+    val primary = MaterialTheme.colorScheme.primary
+    val variant = MaterialTheme.colorScheme.onSurfaceVariant
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = formatPercent(probability),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = "逐小时预报",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                Text(
+                    text = "未来 24 小时",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = variant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    val rain = item.skycon.contains("RAIN") || item.skycon.contains("STORM") ||
+                        (item.precipitationProbability ?: 0.0) >= 0.4
+                    Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = if (index == 0) "现在" else item.timeLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (index == 0) MaterialTheme.colorScheme.onSurface else variant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Icon(
+                            imageVector = skyconIcon(item.skycon),
+                            contentDescription = null,
+                            tint = if (rain) primary else variant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = formatTemperature(item.temperature),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                            val probability = item.precipitationProbability
+                            if (probability != null && probability.isFinite() && probability > 0.05) {
+                                Text(
+                                    text = formatPercent(probability),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primary,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -216,7 +739,7 @@ internal fun TemperatureTrendCard(hourly: List<HourlyForecast>, modifier: Modifi
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,7 +789,7 @@ internal fun TemperatureTrendCard(hourly: List<HourlyForecast>, modifier: Modifi
                 drawPath(
                     path = areaPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(lineColor.copy(alpha = 0.28f), lineColor.copy(alpha = 0.02f)),
+                        colors = listOf(lineColor.copy(alpha = 0.26f), lineColor.copy(alpha = 0.02f)),
                         startY = chartTop,
                         endY = chartBottom,
                     ),
@@ -304,31 +827,37 @@ internal fun TemperatureTrendCard(hourly: List<HourlyForecast>, modifier: Modifi
 internal fun MinutelyCard(minutely: MinutelyInfo, modifier: Modifier = Modifier, expanded: Boolean = false) {
     val layout = LocalWeatherLayout.current
     val hasRain = minutely.hasPrecipitation
-    val container = if (hasRain) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-    val content = if (hasRain) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = container),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
-            Text(
-                text = "未来两小时降水",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-            )
-            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = WeatherIcons.WaterDrop,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "未来两小时降水",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = minutely.description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = content.copy(alpha = 0.86f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (minutely.precipitation.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 PrecipitationChart(
                     values = minutely.precipitation,
-                    color = if (hasRain) content else MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxWidth().height(if (expanded) 76.dp else 50.dp),
                 )
             }
@@ -337,7 +866,7 @@ internal fun MinutelyCard(minutely: MinutelyInfo, modifier: Modifier = Modifier,
                 text = "最高降水概率 ${formatPercent(minutely.maxProbability)}",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = content,
+                color = if (hasRain) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -369,77 +898,67 @@ private fun PrecipitationChart(values: List<Double>, color: Color, modifier: Mod
 }
 
 @Composable
-internal fun DailyForecastCard(daily: List<DailyForecast>, modifier: Modifier = Modifier) {
+internal fun ProDataCard(current: CurrentWeather, modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
-    if (daily.isEmpty()) return
-    val weekMin = daily.mapNotNull { it.tempMin }.minOrNull()
-    val weekMax = daily.mapNotNull { it.tempMax }.maxOrNull()
+    val items = listOf(
+        Triple(WeatherIcons.Speed, formatPressure(current.pressure), "气压"),
+        Triple(WeatherIcons.Visibility, formatVisibility(current.visibility), "能见度"),
+        Triple(WeatherIcons.Cloud, formatPercent(current.cloudrate), "云量"),
+        Triple(WeatherIcons.WbSunny, formatRadiation(current.dswrf), "短波辐射通量"),
+    )
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Text(
-                text = "7 天预报",
+                text = "专业数据",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Spacer(Modifier.height(8.dp))
-            daily.forEachIndexed { index, day ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = day.dateLabel,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.width(42.dp),
-                    )
-                    Icon(
-                        imageVector = skyconIcon(day.skycon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Box(Modifier.width(42.dp), contentAlignment = Alignment.CenterStart) {
-                        val probability = day.precipitationProbability
-                        if (probability != null && probability.isFinite() && probability > 0.05) {
-                            Text(
-                                text = formatPercent(probability),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
+            Spacer(Modifier.height(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                items.chunked(2).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowItems.forEach { (icon, value, label) ->
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = value,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
-                    Text(
-                        text = formatTemperature(day.tempMin),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(34.dp),
-                    )
-                    TempRangeBar(
-                        min = day.tempMin,
-                        max = day.tempMax,
-                        weekMin = weekMin,
-                        weekMax = weekMax,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    )
-                    Text(
-                        text = formatTemperature(day.tempMax),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(34.dp),
-                    )
                 }
             }
         }
@@ -447,30 +966,64 @@ internal fun DailyForecastCard(daily: List<DailyForecast>, modifier: Modifier = 
 }
 
 @Composable
-private fun TempRangeBar(min: Double?, max: Double?, weekMin: Double?, weekMax: Double?, modifier: Modifier = Modifier) {
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val coldColor = Color(0xFF64B5F6)
-    val warmColor = Color(0xFFFFB74D)
-    Canvas(modifier.height(8.dp)) {
-        val radius = size.height / 2f
-        drawRoundRect(color = trackColor, cornerRadius = CornerRadius(radius, radius))
-        if (min == null || max == null || weekMin == null || weekMax == null) return@Canvas
-        val span = (weekMax - weekMin).takeIf { it > 0.1 } ?: 1.0
-        val startFraction = ((min - weekMin) / span).coerceIn(0.0, 1.0).toFloat()
-        val endFraction = ((max - weekMin) / span).coerceIn(0.0, 1.0).toFloat()
-        val left = size.width * startFraction
-        val right = (size.width * endFraction).coerceAtLeast(left + radius * 2)
-        val barWidth = right - left
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(coldColor, warmColor),
-                startX = 0f,
-                endX = barWidth,
-            ),
-            topLeft = Offset(left, 0f),
-            size = Size(barWidth, size.height),
-            cornerRadius = CornerRadius(radius, radius),
-        )
+internal fun LifeGuideCard(current: CurrentWeather, modifier: Modifier = Modifier) {
+    val layout = LocalWeatherLayout.current
+    val tips = remember(current) { lifeTips(current) }
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
+            Text(
+                text = "生活指南",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                tips.chunked(4).forEach { rowTips ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rowTips.forEach { tip ->
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(tip.tint.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = tip.icon,
+                                        contentDescription = null,
+                                        tint = tip.tint,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = tip.value,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = tip.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        repeat(4 - rowTips.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -484,10 +1037,17 @@ internal fun AirQualityCard(current: CurrentWeather, modifier: Modifier = Modifi
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = WeatherIcons.Eco,
+                    contentDescription = null,
+                    tint = aqiColor,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "空气质量",
                     style = MaterialTheme.typography.titleMedium,
@@ -548,7 +1108,7 @@ private fun AqiScaleBar(aqi: Double?) {
         Color(0xFF43A047), Color(0xFFF9A825), Color(0xFFEF6C00),
         Color(0xFFE53935), Color(0xFF8E24AA), Color(0xFF7B1FA2),
     )
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceColor = MaterialTheme.colorScheme.surface
     Canvas(Modifier.fillMaxWidth().height(18.dp)) {
         val barHeight = 6.dp.toPx()
         val top = (size.height - barHeight) / 2f
@@ -572,57 +1132,6 @@ private fun AqiScaleBar(aqi: Double?) {
 }
 
 @Composable
-internal fun WeatherDetailsCard(current: CurrentWeather, columnsPerRow: Int, modifier: Modifier = Modifier) {
-    val layout = LocalWeatherLayout.current
-    val metrics = listOf(
-        "湿度" to formatPercent(current.humidity),
-        "风速" to windLabel(current.windSpeed, current.windDirection),
-        "能见度" to formatVisibility(current.visibility),
-        "气压" to formatPressure(current.pressure),
-        "紫外线" to formatUltraviolet(current),
-        "云量" to formatPercent(current.cloudrate),
-    )
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
-            Text(
-                text = "详细信息",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(14.dp))
-            val columns = columnsPerRow.coerceAtLeast(1)
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                metrics.chunked(columns).forEach { rowItems ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        rowItems.forEach { (label, value) ->
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = value,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        repeat(columns - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun HourlyPrecipitationCard(hourly: List<HourlyForecast>, modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
     val items = remember(hourly) { hourly.take(24) }
@@ -630,7 +1139,7 @@ internal fun HourlyPrecipitationCard(hourly: List<HourlyForecast>, modifier: Mod
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Text(
@@ -721,7 +1230,7 @@ internal fun DailyPrecipitationCard(daily: List<DailyForecast>, modifier: Modifi
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Text(
@@ -769,119 +1278,12 @@ internal fun DailyPrecipitationCard(daily: List<DailyForecast>, modifier: Modifi
 }
 
 @Composable
-internal fun AlertsCard(alerts: List<WeatherAlert>, modifier: Modifier = Modifier) {
-    val layout = LocalWeatherLayout.current
-    val hasAlerts = alerts.isNotEmpty()
-    val container = if (hasAlerts) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerLow
-    val content = if (hasAlerts) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = container),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = if (hasAlerts) WeatherIcons.Warning else WeatherIcons.CheckCircle,
-                    contentDescription = null,
-                    tint = if (hasAlerts) content else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (hasAlerts) "天气预警（${alerts.size}）" else "天气预警",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = content,
-                )
-            }
-            if (!hasAlerts) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "当前暂无气象预警",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                alerts.forEachIndexed { index, alert ->
-                    Column(Modifier.padding(top = if (index == 0) 12.dp else 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = alert.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = content,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (alert.severity.isNotBlank()) {
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = content.copy(alpha = 0.12f),
-                                    contentColor = content,
-                                ) {
-                                    Text(
-                                        text = alert.severity,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (alert.description.isNotBlank()) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = alert.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = content.copy(alpha = 0.86f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun KeypointCard(keypoint: String, modifier: Modifier = Modifier) {
-    val layout = LocalWeatherLayout.current
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = WeatherIcons.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "天气提示",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = keypoint,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun InfoMessageCard(title: String, body: String, modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.fillMaxWidth().padding(layout.cardPadding)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -896,21 +1298,28 @@ internal fun LoadingSkeleton(modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
     val transition = rememberInfiniteTransition(label = "skeleton")
     val alpha by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.9f,
+        initialValue = 0.22f,
+        targetValue = 0.5f,
         animationSpec = infiniteRepeatable(animation = tween(900), repeatMode = RepeatMode.Reverse),
         label = "skeletonAlpha",
     )
     Column(
         modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(layout.cardSpacing),
     ) {
-        SkeletonBlock(Modifier.fillMaxWidth().height(224.dp), alpha)
-        Row(horizontalArrangement = Arrangement.spacedBy(layout.cardSpacing)) {
-            SkeletonBlock(Modifier.weight(1f).height(112.dp), alpha)
-            SkeletonBlock(Modifier.weight(1f).height(112.dp), alpha)
+        SkeletonBlock(Modifier.width(160.dp).height(96.dp), alpha)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SkeletonBlock(Modifier.weight(1f).height(74.dp), alpha)
+            SkeletonBlock(Modifier.weight(1f).height(74.dp), alpha)
         }
-        SkeletonBlock(Modifier.fillMaxWidth().height(160.dp), alpha)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SkeletonBlock(Modifier.weight(1f).height(74.dp), alpha)
+            SkeletonBlock(Modifier.weight(1f).height(74.dp), alpha)
+        }
+        Spacer(Modifier.height(4.dp))
+        SkeletonBlock(Modifier.fillMaxWidth().height(56.dp), alpha)
+        SkeletonBlock(Modifier.fillMaxWidth().height(150.dp), alpha)
     }
 }
 
@@ -919,35 +1328,42 @@ private fun SkeletonBlock(modifier: Modifier, alpha: Float) {
     Box(
         modifier
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)),
+            .background(Color.White.copy(alpha = alpha)),
     )
 }
 
-private fun heroGradient(skycon: String, dark: Boolean): List<Color> = when {
-    skycon.contains("THUNDER") || skycon.contains("STORM") ->
-        if (dark) listOf(Color(0xFF1F1B2E), Color(0xFF3B3355)) else listOf(Color(0xFF3D3A66), Color(0xFF6A5F9E))
-
-    skycon.contains("RAIN") ->
-        if (dark) listOf(Color(0xFF16222E), Color(0xFF29405A)) else listOf(Color(0xFF2E4A66), Color(0xFF5D84A8))
-
-    skycon.contains("SNOW") ->
-        if (dark) listOf(Color(0xFF20303E), Color(0xFF415B70)) else listOf(Color(0xFF456780), Color(0xFF7FA0BA))
-
-    skycon.contains("HAZE") || skycon.contains("FOG") || skycon.contains("DUST") || skycon.contains("SAND") ->
-        if (dark) listOf(Color(0xFF2B2622), Color(0xFF4E443B)) else listOf(Color(0xFF6E5745), Color(0xFF9A8168))
-
-    skycon.contains("WIND") ->
-        if (dark) listOf(Color(0xFF1E2E33), Color(0xFF3A555C)) else listOf(Color(0xFF2F5A63), Color(0xFF6D99A2))
-
-    skycon.contains("CLOUD") ->
-        if (dark) listOf(Color(0xFF1C2733), Color(0xFF384C61)) else listOf(Color(0xFF3F5F80), Color(0xFF7392B2))
-
-    skycon == "CLEAR_NIGHT" ->
-        if (dark) listOf(Color(0xFF0E1A2B), Color(0xFF27395C)) else listOf(Color(0xFF1B2A4A), Color(0xFF3F5C88))
-
-    skycon == "CLEAR_DAY" ->
-        if (dark) listOf(Color(0xFF13406B), Color(0xFF2E6EA6)) else listOf(Color(0xFF2E6FB5), Color(0xFF69A7DD))
-
-    else ->
-        if (dark) listOf(Color(0xFF1E2A36), Color(0xFF394C60)) else listOf(Color(0xFF3D6185), Color(0xFF7596B5))
+@Composable
+internal fun HeroSkyline(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val buildings = listOf(
+            floatArrayOf(0.00f, 0.10f, 0.34f),
+            floatArrayOf(0.09f, 0.07f, 0.52f),
+            floatArrayOf(0.15f, 0.11f, 0.40f),
+            floatArrayOf(0.25f, 0.06f, 0.62f),
+            floatArrayOf(0.30f, 0.12f, 0.46f),
+            floatArrayOf(0.41f, 0.08f, 0.70f),
+            floatArrayOf(0.48f, 0.10f, 0.54f),
+            floatArrayOf(0.57f, 0.07f, 0.44f),
+            floatArrayOf(0.63f, 0.12f, 0.60f),
+            floatArrayOf(0.74f, 0.09f, 0.48f),
+            floatArrayOf(0.82f, 0.08f, 0.66f),
+            floatArrayOf(0.89f, 0.11f, 0.38f),
+        )
+        val baseY = size.height
+        buildings.forEach { spec ->
+            val left = size.width * spec[0]
+            val width = size.width * spec[1]
+            val height = size.height * spec[2]
+            drawRect(
+                color = Color.White.copy(alpha = 0.07f),
+                topLeft = Offset(left, baseY - height),
+                size = Size(width, height),
+            )
+        }
+        drawRect(
+            color = Color.Black.copy(alpha = 0.05f),
+            topLeft = Offset(0f, baseY - size.height * 0.16f),
+            size = Size(size.width, size.height * 0.16f),
+        )
+    }
 }
