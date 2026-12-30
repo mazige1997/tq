@@ -10,6 +10,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -89,32 +95,64 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
         },
     ) {
         Scaffold { padding ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                item { TopBar(city = state.city, onRefresh = { model.refresh() }, onChooseCity = { cityPickerOpen = true }, onLocate = requestLocation) }
-                state.locationError?.let { message -> item { InfoCard("位置或城市提示", message) } }
-                if (state.loading && state.realtime == null) {
-                    item { Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(); Text("正在获取天气…", Modifier.padding(top = 12.dp)) } }
-                }
-                state.error?.let { message -> item { InfoCard("暂时无法获取天气", message) } }
-                state.realtime?.let { response ->
-                    val result = response.optJSONObject("result")?.optJSONObject("realtime")
-                    if (result != null) item { CurrentWeather(result) }
-                }
-                state.card?.let { response ->
-                    val result = response.optJSONObject("result")
-                    result?.optString("forecast_keypoint")?.takeIf(String::isNotBlank)?.let { keypoint -> item { InfoCard("天气提示", keypoint) } }
-                }
-                state.minutely?.let { response ->
-                    val minutely = response.optJSONObject("result")?.optJSONObject("minutely")
-                    if (minutely != null) item { MinutelyCard(minutely) }
-                }
-                state.card?.let { response ->
-                    val alerts = response.optJSONObject("result")?.optJSONObject("alert")?.optJSONArray("content")
-                    if (alerts != null) item { AlertCard(alerts) }
+            BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                val wideLayout = maxWidth >= 840.dp
+                val columns = if (wideLayout) 3 else if (maxWidth >= 600.dp) 2 else 1
+                val contentWidth = if (maxWidth >= 1200.dp) 1120.dp else maxWidth
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = if (maxWidth < 600.dp) 16.dp else 24.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    item {
+                        Column(Modifier.widthIn(max = contentWidth).fillMaxWidth()) {
+                            TopBar(city = state.city, onRefresh = { model.refresh() }, onChooseCity = { cityPickerOpen = true }, onLocate = requestLocation)
+                        }
+                    }
+                    state.locationError?.let { message -> item { InfoCard("位置或城市提示", message, Modifier.widthIn(max = contentWidth).fillMaxWidth()) } }
+                    if (state.loading && state.realtime == null) {
+                        item {
+                            Column(Modifier.widthIn(max = contentWidth).fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Text("正在获取天气…", Modifier.padding(top = 12.dp))
+                            }
+                        }
+                    }
+                    state.error?.let { message -> item { InfoCard("暂时无法获取天气", message, Modifier.widthIn(max = contentWidth).fillMaxWidth()) } }
+
+                    val cards = buildList<@Composable () -> Unit> {
+                        state.realtime?.optJSONObject("result")?.optJSONObject("realtime")?.let { weather ->
+                            add { CurrentWeather(weather) }
+                        }
+                        state.card?.optJSONObject("result")?.optString("forecast_keypoint")
+                            ?.takeIf(String::isNotBlank)?.let { keypoint ->
+                                add { InfoCard("天气提示", keypoint, Modifier.fillMaxWidth()) }
+                            }
+                        state.minutely?.optJSONObject("result")?.optJSONObject("minutely")?.let { minutely ->
+                            add { MinutelyCard(minutely) }
+                        }
+                        state.card?.optJSONObject("result")?.optJSONObject("alert")?.optJSONArray("content")?.let { alerts ->
+                            add { AlertCard(alerts) }
+                        }
+                    }
+                    if (columns == 1) {
+                        items(cards) { card ->
+                            Box(Modifier.widthIn(max = contentWidth).fillMaxWidth()) { card() }
+                        }
+                    } else {
+                        item {
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(columns),
+                                modifier = Modifier.widthIn(max = contentWidth).fillMaxWidth(),
+                                userScrollEnabled = false,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                gridItems(cards) { card -> card() }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -238,8 +276,13 @@ private fun AlertCard(alerts: JSONArray) {
 }
 
 @Composable
-private fun InfoCard(title: String, body: String) {
-    Card { Column(Modifier.fillMaxWidth().padding(18.dp)) { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold); Text(body, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge) } }
+private fun InfoCard(title: String, body: String, modifier: Modifier = Modifier) {
+    Card(modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(body, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
 }
 
 @Composable
