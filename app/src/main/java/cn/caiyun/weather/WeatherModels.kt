@@ -3,9 +3,11 @@ package cn.caiyun.weather
 import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Immutable
@@ -23,6 +25,7 @@ data class CurrentWeather(
     val aqi: Double?,
     val aqiDescription: String,
     val pm25: Double?,
+    val pm10: Double?,
     val ultravioletIndex: Int?,
     val ultravioletDescription: String,
 )
@@ -47,6 +50,15 @@ data class HourlyForecast(
 )
 
 @Immutable
+data class DailyForecast(
+    val dateLabel: String,
+    val skycon: String,
+    val tempMin: Double?,
+    val tempMax: Double?,
+    val precipitationProbability: Double?,
+)
+
+@Immutable
 data class WeatherAlert(
     val title: String,
     val description: String,
@@ -58,6 +70,7 @@ data class WeatherSnapshot(
     val current: CurrentWeather?,
     val minutely: MinutelyInfo?,
     val hourly: List<HourlyForecast>,
+    val daily: List<DailyForecast>,
     val alerts: List<WeatherAlert>,
     val keypoint: String?,
 )
@@ -75,6 +88,7 @@ object WeatherParser {
             current = realtimeResult?.toCurrentWeather(),
             minutely = minutelyResult?.toMinutelyInfo(),
             hourly = cardResult?.toHourlyForecast().orEmpty(),
+            daily = cardResult?.toDailyForecast().orEmpty(),
             alerts = cardResult?.optJSONObject("alert")?.optJSONArray("content").toWeatherAlerts(),
             keypoint = cardResult?.optString("forecast_keypoint").orEmpty().takeIf { it.isNotBlank() },
         )
@@ -105,6 +119,7 @@ private fun JSONObject.toCurrentWeather(): CurrentWeather {
         aqi = air?.optJSONObject("aqi")?.doubleOrNull("chn"),
         aqiDescription = air?.optJSONObject("description")?.stringOrNull("chn").orEmpty(),
         pm25 = air?.doubleOrNull("pm25"),
+        pm10 = air?.doubleOrNull("pm10"),
         ultravioletIndex = uvIndex,
         ultravioletDescription = ultraviolet?.stringOrNull("desc").orEmpty(),
     )
@@ -163,16 +178,65 @@ private fun JSONObject.toHourlyForecast(): List<HourlyForecast> {
     }
 }
 
+private fun JSONObject.toDailyForecast(): List<DailyForecast> {
+    val daily = optJSONObject("daily") ?: return emptyList()
+    val skyconByDate = linkedMapOf<String, String>()
+    daily.optJSONArray("skycon")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val date = item.stringOrNull("date") ?: continue
+            item.stringOrNull("value")?.let { skyconByDate[date] = it }
+        }
+    }
+    val temperatureByDate = linkedMapOf<String, Pair<Double?, Double?>>()
+    daily.optJSONArray("temperature")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val date = item.stringOrNull("date") ?: continue
+            temperatureByDate[date] = item.doubleOrNull("min") to item.doubleOrNull("max")
+        }
+    }
+    val precipitationByDate = linkedMapOf<String, Double>()
+    daily.optJSONArray("precipitation")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val date = item.stringOrNull("date") ?: continue
+            val probability = item.doubleOrNull("probability")?.let { if (it > 1.0) it / 100.0 else it }
+            if (probability != null) precipitationByDate[date] = probability
+        }
+    }
+    val dates = linkedSetOf<String>().apply {
+        addAll(skyconByDate.keys)
+        addAll(temperatureByDate.keys)
+        addAll(precipitationByDate.keys)
+    }
+    return dates.map { date ->
+        val temperature = temperatureByDate[date]
+        DailyForecast(
+            dateLabel = formatDayLabel(date),
+            skycon = skyconByDate[date].orEmpty(),
+            tempMin = temperature?.first,
+            tempMax = temperature?.second,
+            precipitationProbability = precipitationByDate[date],
+        )
+    }
+}
+
+private val severityRegex = Regex("\\[([^\\]]+)]")
+
 private fun JSONArray?.toWeatherAlerts(): List<WeatherAlert> {
     if (this == null) return emptyList()
     return buildList {
         for (index in 0 until length()) {
             val item = optJSONObject(index) ?: continue
+            val title = item.stringOrNull("title") ?: "气象预警"
+            val severity = severityRegex.find(title)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                ?: item.stringOrNull("status").orEmpty()
             add(
                 WeatherAlert(
-                    title = item.stringOrNull("title") ?: "气象预警",
+                    title = title,
                     description = item.stringOrNull("description").orEmpty(),
-                    severity = item.stringOrNull("severity").orEmpty(),
+                    severity = severity,
                 )
             )
         }
@@ -201,6 +265,19 @@ private fun JSONObject.stringOrNull(name: String): String? {
 
 private val hourFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
+private val weekdays = arrayOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")
+
 private fun formatHourLabel(value: String): String = runCatching {
     OffsetDateTime.parse(value).atZoneSameInstant(ZoneId.systemDefault()).format(hourFormatter)
 }.getOrElse { value.takeLast(5) }
+
+private fun formatDayLabel(value: String): String = runCatching {
+    val date = OffsetDateTime.parse(value).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now(ZoneId.systemDefault())
+    when (ChronoUnit.DAYS.between(today, date)) {
+        0L -> "今天"
+        1L -> "明天"
+        2L -> "后天"
+        else -> weekdays[date.dayOfWeek.value % 7]
+    }
+}.getOrElse { value.take(10) }

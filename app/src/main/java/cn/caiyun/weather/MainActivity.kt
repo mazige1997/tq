@@ -29,16 +29,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.filled.WaterDrop
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -89,9 +80,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class AppTab(val label: String, val icon: ImageVector) {
-    Weather("天气", Icons.Filled.WbSunny),
-    Precipitation("降水", Icons.Filled.WaterDrop),
-    Alerts("预警", Icons.Filled.Warning),
+    Weather("天气", WeatherIcons.WbSunny),
+    Precipitation("降水", WeatherIcons.WaterDrop),
+    Alerts("预警", WeatherIcons.Warning),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,8 +106,9 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                     )
                 }
             },
+            containerColor = MaterialTheme.colorScheme.background,
         ) {
-            Scaffold { padding ->
+            Scaffold(containerColor = Color.Transparent) { padding ->
                 val weather = state.weather
                 PullToRefreshBox(
                     isRefreshing = state.loading && weather != null,
@@ -152,7 +144,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                             }
                         }
                         if (state.loading && weather == null) {
-                            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LoadingBlock() }
+                            item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LoadingSkeleton() }
                         }
                         state.error?.let { message ->
                             item(key = "error", span = { GridItemSpan(maxLineSpan) }) {
@@ -164,24 +156,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                             AppTab.Weather -> {
                                 weather?.current?.let { current ->
                                     item(key = "hero", span = { GridItemSpan(maxLineSpan) }) {
-                                        WeatherHeroCard(current)
-                                    }
-                                }
-                                if (weather != null && weather.hourly.isNotEmpty()) {
-                                    item(key = "hourly", span = { GridItemSpan(maxLineSpan) }) {
-                                        HourlyForecastCard(weather.hourly)
-                                    }
-                                }
-                                weather?.keypoint?.let { keypoint ->
-                                    item(key = "keypoint") { KeypointCard(keypoint) }
-                                }
-                                weather?.minutely?.let { minutely ->
-                                    item(key = "minutely") { MinutelyCard(minutely) }
-                                }
-                                weather?.current?.let { current ->
-                                    item(key = "air-quality") { AirQualityCard(current) }
-                                    item(key = "details", span = { GridItemSpan(maxLineSpan) }) {
-                                        WeatherDetailsCard(current, layout.metricColumns)
+                                        WeatherHeroCard(current, weather?.daily?.firstOrNull())
                                     }
                                 }
                                 if (weather != null && weather.alerts.isNotEmpty()) {
@@ -189,11 +164,47 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                         AlertsCard(weather.alerts)
                                     }
                                 }
+                                if (weather != null && weather.hourly.isNotEmpty()) {
+                                    item(key = "hourly", span = { GridItemSpan(maxLineSpan) }) {
+                                        HourlyForecastCard(weather.hourly)
+                                    }
+                                    item(key = "temperature-trend", span = { GridItemSpan(maxLineSpan) }) {
+                                        TemperatureTrendCard(weather.hourly)
+                                    }
+                                }
+                                if (weather != null && weather.daily.isNotEmpty()) {
+                                    item(key = "daily", span = { GridItemSpan(maxLineSpan) }) {
+                                        DailyForecastCard(weather.daily)
+                                    }
+                                }
+                                val halfSpan = layout.columns > 1
+                                weather?.minutely?.let { minutely ->
+                                    item(key = "minutely", span = { if (halfSpan) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                                        MinutelyCard(minutely)
+                                    }
+                                }
+                                weather?.current?.let { current ->
+                                    item(key = "air-quality", span = { if (halfSpan) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                                        AirQualityCard(current)
+                                    }
+                                }
+                                weather?.keypoint?.let { keypoint ->
+                                    val thirdSpan = layout.columns > 2
+                                    item(key = "keypoint", span = { if (thirdSpan) GridItemSpan(1) else GridItemSpan(maxLineSpan) }) {
+                                        KeypointCard(keypoint)
+                                    }
+                                }
+                                weather?.current?.let { current ->
+                                    item(key = "details", span = { GridItemSpan(maxLineSpan) }) {
+                                        WeatherDetailsCard(current, layout.metricColumns)
+                                    }
+                                }
                             }
 
                             AppTab.Precipitation -> {
                                 val minutely = weather?.minutely
                                 val hourly = weather?.hourly.orEmpty()
+                                val daily = weather?.daily.orEmpty()
                                 if (minutely != null) {
                                     item(key = "precip-minutely", span = { GridItemSpan(maxLineSpan) }) {
                                         MinutelyCard(minutely, expanded = true)
@@ -202,6 +213,11 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                 if (hourly.isNotEmpty()) {
                                     item(key = "precip-hourly", span = { GridItemSpan(maxLineSpan) }) {
                                         HourlyPrecipitationCard(hourly)
+                                    }
+                                }
+                                if (daily.isNotEmpty()) {
+                                    item(key = "precip-daily", span = { GridItemSpan(maxLineSpan) }) {
+                                        DailyPrecipitationCard(daily)
                                     }
                                 }
                                 if (minutely == null && hourly.isEmpty() && !state.loading) {
@@ -266,7 +282,7 @@ private fun WeatherHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Filled.LocationOn,
+                    imageVector = WeatherIcons.LocationOn,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
@@ -287,7 +303,7 @@ private fun WeatherHeader(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
+                    imageVector = WeatherIcons.ArrowDropDown,
                     contentDescription = "选择城市",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -298,23 +314,12 @@ private fun WeatherHeader(
             if (locating) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
             } else {
-                Icon(Icons.Filled.MyLocation, contentDescription = "定位到当前位置")
+                Icon(WeatherIcons.MyLocation, contentDescription = "定位到当前位置")
             }
         }
         IconButton(onClick = onRefresh) {
-            Icon(Icons.Filled.Refresh, contentDescription = "刷新天气")
+            Icon(WeatherIcons.Refresh, contentDescription = "刷新天气")
         }
-    }
-}
-
-@Composable
-private fun LoadingBlock() {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CircularProgressIndicator()
-        Text("正在获取天气…", Modifier.padding(top = 12.dp))
     }
 }
 
@@ -339,11 +344,11 @@ private fun CityPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("搜索城市或地点") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    leadingIcon = { Icon(WeatherIcons.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
                             IconButton(onClick = { query = ""; onQueryChange("") }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "清空")
+                                Icon(WeatherIcons.Clear, contentDescription = "清空")
                             }
                         }
                     },
@@ -373,12 +378,12 @@ private fun CityPickerDialog(
                                 headlineContent = {
                                     Text(city.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 },
-                                supportingContent = {
-                                    if (city.address.isNotBlank()) {
-                                        Text(city.address, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                supportingContent = city.address.takeIf { it.isNotBlank() }?.let { address ->
+                                    {
+                                        Text(address, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
                                 },
-                                leadingContent = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+                                leadingContent = { Icon(WeatherIcons.LocationOn, contentDescription = null) },
                                 modifier = Modifier.clickable { onSelect(city) },
                             )
                             HorizontalDivider()
