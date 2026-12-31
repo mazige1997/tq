@@ -693,7 +693,7 @@ internal fun HourlyScrollCard(hourly: List<HourlyForecast>, modifier: Modifier =
                 items.forEachIndexed { index, item ->
                     val rain = item.skycon.contains("RAIN") || item.skycon.contains("STORM") ||
                         (item.precipitationProbability ?: 0.0) >= 0.4
-                    Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (index == 0) "现在" else item.timeLabel,
                             style = MaterialTheme.typography.labelMedium,
@@ -707,13 +707,13 @@ internal fun HourlyScrollCard(hourly: List<HourlyForecast>, modifier: Modifier =
                             tint = if (rain) primary else variant,
                             modifier = Modifier.size(22.dp),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = formatTemperature(item.temperature),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.height(14.dp), contentAlignment = Alignment.Center) {
                             val probability = item.precipitationProbability
                             if (probability != null && probability.isFinite() && probability > 0.05) {
                                 Text(
@@ -722,6 +722,23 @@ internal fun HourlyScrollCard(hourly: List<HourlyForecast>, modifier: Modifier =
                                     color = primary,
                                 )
                             }
+                        }
+                        Text(
+                            text = WeatherBridge.describeSkycon(item.skycon).ifBlank { "--" },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = variant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.windSpeed != null) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = windStrengthLabel(item.windSpeed, item.windDirection),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = variant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

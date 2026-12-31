@@ -294,7 +294,7 @@ private fun radarAxisLabels(frames: List<RadarFrame>): List<String> {
 
 /**
  * 降水的“降水图”页：全屏高德底图 + 彩云雷达帧叠加 + 图例/图层工具条/定位按钮，
- * 底部为降水趋势时间轴卡片（播放、拖动、日期时间）与天气提示卡片，布局对照官方降水图。
+ * 底部为降水趋势时间轴卡片（播放、拖动、日期时间、2h/48h）与天气提示卡片，布局对照官方降水图。
  */
 @Composable
 internal fun PrecipitationMapPage(
@@ -305,61 +305,113 @@ internal fun PrecipitationMapPage(
 ) {
     val radar = weather.radar
     val frames = radar?.frames.orEmpty()
+    val hourly = weather.hourly.take(48)
+    var range by remember { mutableIntStateOf(0) }
     var frameIndex by remember(frames) { mutableIntStateOf(if (frames.isEmpty()) 0 else frames.lastIndex) }
-    var playing by remember(frames) { mutableStateOf(false) }
+    var hourIndex by remember(hourly) { mutableIntStateOf(0) }
+    var playing by remember { mutableStateOf(false) }
     var resetTick by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(playing, frames.size) {
-        if (!playing || frames.size <= 1) return@LaunchedEffect
+
+    val usingHourly = range == 1 && hourly.isNotEmpty()
+    val count = if (usingHourly) hourly.size else frames.size
+    val currentIndex = if (count == 0) {
+        0
+    } else if (usingHourly) {
+        hourIndex.coerceIn(0, count - 1)
+    } else {
+        frameIndex.coerceIn(0, count - 1)
+    }
+
+    LaunchedEffect(playing, count, usingHourly) {
+        if (!playing || count <= 1) return@LaunchedEffect
         while (true) {
             delay(380)
-            frameIndex = (frameIndex + 1) % frames.size
+            if (usingHourly) {
+                hourIndex = (hourIndex + 1) % count
+            } else {
+                frameIndex = (frameIndex + 1) % count
+            }
         }
     }
-    val safeIndex = if (frames.isEmpty()) 0 else frameIndex.coerceIn(0, frames.lastIndex)
-    val selectedFrame = frames.getOrNull(safeIndex)
-    val selectedDate = selectedFrame?.let {
-        Instant.ofEpochSecond(it.timestamp).atZone(ZoneId.systemDefault()).format(radarDateFormatter)
-    } ?: "暂无雷达数据"
+
+    val mapFrame = if (usingHourly) frames.lastOrNull() else frames.getOrNull(currentIndex)
+    val zone = ZoneId.systemDefault()
+    val selectedDate = when {
+        usingHourly -> {
+            val item = hourly.getOrNull(currentIndex)
+            val millis = item?.timestampMillis
+            if (millis != null) {
+                Instant.ofEpochMilli(millis).atZone(zone).format(radarDateFormatter)
+            } else {
+                item?.timeLabel ?: "暂无降水数据"
+            }
+        }
+        mapFrame != null -> Instant.ofEpochSecond(mapFrame.timestamp).atZone(zone).format(radarDateFormatter)
+        else -> "暂无雷达数据"
+    }
+    val title = if (usingHourly) "48 小时降水趋势" else "2 小时降水趋势"
+    val labels = remember(frames, hourly, usingHourly) {
+        if (usingHourly) {
+            if (hourly.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(
+                    "现在",
+                    hourly[hourly.size / 3].timeLabel,
+                    hourly[hourly.size * 2 / 3].timeLabel,
+                    hourly.last().timeLabel,
+                )
+            }
+        } else {
+            radarAxisLabels(frames)
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         RadarMapView(
             centerLat = centerLat,
             centerLon = centerLon,
             radar = radar,
-            frame = selectedFrame,
+            frame = mapFrame,
             resetTick = resetTick,
             modifier = Modifier.fillMaxSize(),
         )
-        Row(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp),
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.82f),
         ) {
-            Text("小雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
-            Spacer(Modifier.width(6.dp))
-            Box(
-                Modifier
-                    .width(72.dp)
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color(0xFF4FC3F7), Color(0xFF43A047), Color(0xFFFBC02D), Color(0xFFE53935)),
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("小雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier
+                        .width(56.dp)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF4FC3F7), Color(0xFF43A047), Color(0xFFFBC02D), Color(0xFFE53935)),
+                            ),
                         ),
-                    ),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("暴雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("暴雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
+            }
         }
         Row(
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = WeatherIcons.Cloud,
                 contentDescription = null,
                 tint = Color(0xFF37474F),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(4.dp))
             Text(
@@ -434,7 +486,7 @@ internal fun PrecipitationMapPage(
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .clickable(enabled = frames.size > 1) { playing = !playing },
+                                .clickable(enabled = count > 1) { playing = !playing },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -448,7 +500,7 @@ internal fun PrecipitationMapPage(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "2 小时降水趋势",
+                                text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -458,35 +510,41 @@ internal fun PrecipitationMapPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ) {
-                            Text(
-                                text = "2h",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            RangeChip("2h", selected = range == 0, showDot = false) {
+                                range = 0
+                                playing = false
+                            }
+                            RangeChip("48h", selected = range == 1, showDot = true) {
+                                if (hourly.isEmpty()) {
+                                    notice = "暂无 48 小时降水数据"
+                                } else {
+                                    range = 1
+                                    playing = false
+                                }
+                            }
                         }
                     }
-                    if (frames.size > 1) {
+                    if (count > 1) {
                         Spacer(Modifier.height(2.dp))
                         Slider(
-                            value = safeIndex.toFloat(),
+                            value = currentIndex.toFloat(),
                             onValueChange = { value ->
-                                frameIndex = value.roundToInt().coerceIn(0, frames.lastIndex)
+                                val index = value.roundToInt().coerceIn(0, count - 1)
+                                if (usingHourly) {
+                                    hourIndex = index
+                                } else {
+                                    frameIndex = index
+                                }
                                 playing = false
                             },
-                            valueRange = 0f..frames.lastIndex.toFloat(),
+                            valueRange = 0f..(count - 1).toFloat(),
                             colors = SliderDefaults.colors(
                                 thumbColor = Color(0xFF009E6A),
                                 activeTrackColor = Color(0xFF009E6A),
                                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             ),
                         )
-                        val labels = remember(frames) { radarAxisLabels(frames) }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             labels.forEach { label ->
                                 Text(
@@ -524,6 +582,37 @@ internal fun PrecipitationMapPage(
 }
 
 @Composable
+private fun RangeChip(
+    label: String,
+    selected: Boolean,
+    showDot: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (selected) Color(0xFFD9F4E8) else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (selected) Color(0xFF00794F) else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clip(CircleShape).clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            if (showDot) {
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF5252)),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LayerButton(
     label: String,
     icon: ImageVector,
@@ -532,10 +621,12 @@ private fun LayerButton(
     onClick: () -> Unit,
 ) {
     val tint = if (selected) Color(0xFF009E6A) else Color(0xFF546E7A)
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier = Modifier
             .width(46.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
+            .background(if (selected) Color(0xFFE3F6EC) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

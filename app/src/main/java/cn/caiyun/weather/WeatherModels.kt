@@ -48,10 +48,13 @@ data class MinutelyInfo(
 @Immutable
 data class HourlyForecast(
     val timeLabel: String,
+    val timestampMillis: Long?,
     val temperature: Double?,
     val skycon: String,
     val precipitationProbability: Double?,
     val precipitationIntensity: Double?,
+    val windSpeed: Double?,
+    val windDirection: Double?,
 )
 
 @Immutable
@@ -186,22 +189,39 @@ private fun JSONObject.toHourlyForecast(): List<HourlyForecast> {
             item.stringOrNull("value")?.let { skyconByTime[datetime] = it }
         }
     }
+    val windByTime = linkedMapOf<String, Pair<Double?, Double?>>()
+    hourly.optJSONArray("wind")?.let { array ->
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val datetime = item.stringOrNull("datetime") ?: continue
+            windByTime[datetime] = item.doubleOrNull("speed") to item.doubleOrNull("direction")
+        }
+    }
     val times = linkedSetOf<String>().apply {
         addAll(precipitationByTime.keys)
         addAll(temperatureByTime.keys)
         addAll(skyconByTime.keys)
+        addAll(windByTime.keys)
     }
     return times.map { time ->
         val precipitation = precipitationByTime[time]
+        val wind = windByTime[time]
         HourlyForecast(
             timeLabel = formatHourLabel(time),
+            timestampMillis = parseTimestamp(time),
             temperature = temperatureByTime[time],
             skycon = skyconByTime[time].orEmpty(),
             precipitationProbability = precipitation?.first,
             precipitationIntensity = precipitation?.second,
+            windSpeed = wind?.first,
+            windDirection = wind?.second,
         )
     }
 }
+
+private fun parseTimestamp(value: String): Long? = runCatching {
+    OffsetDateTime.parse(value).toInstant().toEpochMilli()
+}.getOrNull()
 
 private fun JSONObject.toDailyForecast(): List<DailyForecast> {
     val daily = optJSONObject("daily") ?: return emptyList()
