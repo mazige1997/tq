@@ -418,9 +418,10 @@ private fun WeatherTopBar(
                     modifier = Modifier.size(24.dp),
                 )
             }
+            // 品牌名用 titleMedium，给右侧的地点名留出空间（360dp 宽的屏幕上放不下 4 字以上的地名会被截成 2 个字）
             Text(
                 text = "彩云天气",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
             )

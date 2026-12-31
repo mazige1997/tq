@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -340,8 +341,9 @@ private fun radarAxisLabels(frames: List<RadarFrame>): List<String> {
 
 /**
  * 降水的“降水图”页，布局对照官方：地图是顶栏下方一块固定高度的带状区域
- * （可用高度 × 74%，对应官方“可用高度 − 底部导航 − (时间轴卡片 + 60dp)”的换算），
- * 图例/图层按钮/定位按钮悬浮在地图上；时间轴卡片与天气提示卡片排在地图下方的白底面板里，整体可滚动。
+ * （可用高度 − 时间轴卡片实测高度 − 28dp 预留露出量，最小 200dp，对应官方的
+ * “可用高度 − 底部导航 − (时间轴卡片 + 60dp)”），图例/图层按钮/定位按钮悬浮在地图上；
+ * 时间轴卡片与天气提示卡片排在地图下方的白底面板里，整体可滚动。
  * 单击地图会在点击点放置选中图标，并以该点坐标刷新天气数据。
  */
 @Composable
@@ -363,6 +365,9 @@ internal fun PrecipitationMapPage(
     var notice by remember { mutableStateOf<String?>(null) }
     // 地图上的选中点：初始为当前位置，点击地图后移动到点击点（随地图拖动）
     var marker by remember(centerLat, centerLon) { mutableStateOf(LatLon(centerLat, centerLon)) }
+    // 拖动把手 + 时间轴卡片的实测高度，用来反推地图高度
+    var timelineHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
 
     val usingHourly = range == 1 && hourly.isNotEmpty()
     val count = if (usingHourly) hourly.size else frames.size
@@ -420,7 +425,12 @@ internal fun PrecipitationMapPage(
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val mapHeight = (maxHeight * 0.74f).coerceIn(200.dp, 620.dp)
+        // 首帧尚未测得卡片高度时先按 70% 占位，测得后立即修正
+        val mapHeight = if (timelineHeight > 0.dp) {
+            (maxHeight - timelineHeight - 28.dp).coerceAtLeast(200.dp)
+        } else {
+            maxHeight * 0.7f
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth().height(mapHeight)) {
                 RadarMapView(
@@ -524,105 +534,107 @@ internal fun PrecipitationMapPage(
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .padding(horizontal = 10.dp),
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 6.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MaterialTheme.colorScheme.outlineVariant),
-                )
-                Spacer(Modifier.height(6.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(CircleShape)
-                                    .clickable(enabled = count > 1) { playing = !playing },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (playing) WeatherIcons.Pause else WeatherIcons.PlayArrow,
-                                        contentDescription = if (playing) "暂停" else "播放",
-                                        tint = Color(0xFF009E6A),
-                                        modifier = Modifier.size(24.dp),
+                Column(Modifier.onSizeChanged { timelineHeight = with(density) { it.height.toDp() } }) {
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 6.dp)
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.extraLarge,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .clickable(enabled = count > 1) { playing = !playing },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (playing) WeatherIcons.Pause else WeatherIcons.PlayArrow,
+                                            contentDescription = if (playing) "暂停" else "播放",
+                                            tint = Color(0xFF009E6A),
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = selectedDate,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    RangeChip("2h", selected = range == 0, showDot = false) {
+                                        range = 0
+                                        playing = false
+                                    }
+                                    RangeChip("48h", selected = range == 1, showDot = true) {
+                                        if (hourly.isEmpty()) {
+                                            notice = "暂无 48 小时降水数据"
+                                        } else {
+                                            range = 1
+                                            playing = false
+                                        }
+                                    }
+                                }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                            if (count > 1) {
+                                Spacer(Modifier.height(2.dp))
+                                Slider(
+                                    value = currentIndex.toFloat(),
+                                    onValueChange = { value ->
+                                        val index = value.roundToInt().coerceIn(0, count - 1)
+                                        if (usingHourly) {
+                                            hourIndex = index
+                                        } else {
+                                            frameIndex = index
+                                        }
+                                        playing = false
+                                    },
+                                    valueRange = 0f..(count - 1).toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color(0xFF009E6A),
+                                        activeTrackColor = Color(0xFF009E6A),
+                                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    ),
                                 )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    labels.forEach { label ->
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.height(6.dp))
                                 Text(
-                                    text = selectedDate,
+                                    text = weather.minutely?.description ?: "暂无雷达图数据",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                RangeChip("2h", selected = range == 0, showDot = false) {
-                                    range = 0
-                                    playing = false
-                                }
-                                RangeChip("48h", selected = range == 1, showDot = true) {
-                                    if (hourly.isEmpty()) {
-                                        notice = "暂无 48 小时降水数据"
-                                    } else {
-                                        range = 1
-                                        playing = false
-                                    }
-                                }
-                            }
                         }
-                        if (count > 1) {
-                            Spacer(Modifier.height(2.dp))
-                            Slider(
-                                value = currentIndex.toFloat(),
-                                onValueChange = { value ->
-                                    val index = value.roundToInt().coerceIn(0, count - 1)
-                                    if (usingHourly) {
-                                        hourIndex = index
-                                    } else {
-                                        frameIndex = index
-                                    }
-                                    playing = false
-                                },
-                                valueRange = 0f..(count - 1).toFloat(),
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color(0xFF009E6A),
-                                    activeTrackColor = Color(0xFF009E6A),
-                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                ),
-                            )
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                labels.forEach { label ->
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        } else {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = weather.minutely?.description ?: "暂无雷达图数据",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                }
                 }
                 val keypoint = weather.keypoint ?: weather.minutely?.description
                 if (!keypoint.isNullOrBlank()) {
