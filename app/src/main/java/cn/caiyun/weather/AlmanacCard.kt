@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -32,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -135,7 +133,7 @@ internal fun AlmanacCard(daily: List<DailyForecast>, modifier: Modifier = Modifi
                         selectedDate = previousMonth.atEndOfMonth().coerceAtMost(today).toString()
                     },
                 ) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = "上个月")
+                    Icon(WeatherIcons.ArrowBack, contentDescription = "上个月")
                 }
                 Text(
                     text = month.format(monthTitleFormatter),
@@ -149,7 +147,7 @@ internal fun AlmanacCard(daily: List<DailyForecast>, modifier: Modifier = Modifi
                         selectedDate = nextMonth.atDay(1).toString()
                     },
                 ) {
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "下个月")
+                    Icon(WeatherIcons.ArrowDropDown, contentDescription = "下个月", modifier = Modifier.rotate(180f))
                 }
             }
             Spacer(Modifier.height(4.dp))
