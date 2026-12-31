@@ -5,9 +5,11 @@ import android.util.LruCache
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,8 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,11 +45,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -79,7 +86,7 @@ private const val TILE_SIZE = 256.0
 private const val MAP_TILE_STYLE = 7
 private const val DEFAULT_ZOOM = 10f
 
-private data class LatLon(val lat: Double, val lon: Double)
+internal data class LatLon(val lat: Double, val lon: Double)
 
 private data class MapTile(val key: String, val x: Int, val y: Int, val url: String)
 
@@ -99,6 +106,26 @@ private fun worldXToLon(x: Double, zoom: Float): Double =
 private fun worldYToLat(y: Double, zoom: Float): Double {
     val n = PI - 2.0 * PI * y / (TILE_SIZE * 2.0.pow(zoom.toDouble()))
     return Math.toDegrees(atan(sinh(n)))
+}
+
+/** 地图上的选中位置图标（对照官方 map_location_choice：绿色圆头 + 白点 + 细杆），尖端落在经纬度处。 */
+private fun DrawScope.drawLocationPin(x: Float, y: Float) {
+    val green = Color(0xFF00B86B)
+    val headCenter = Offset(x, y - 20.dp.toPx())
+    drawLine(
+        color = green,
+        start = headCenter,
+        end = Offset(x, y - 1.5.dp.toPx()),
+        strokeWidth = 3.dp.toPx(),
+        cap = StrokeCap.Round,
+    )
+    drawOval(
+        color = green,
+        topLeft = Offset(x - 4.dp.toPx(), y - 3.dp.toPx()),
+        size = Size(8.dp.toPx(), 3.dp.toPx()),
+    )
+    drawCircle(color = green, radius = 13.dp.toPx(), center = headCenter)
+    drawCircle(color = Color.White, radius = 5.dp.toPx(), center = headCenter)
 }
 
 private suspend fun fetchBitmap(url: String): ImageBitmap? = withContext(Dispatchers.IO) {
@@ -137,7 +164,7 @@ private fun visibleTilesFor(center: LatLon, zoom: Float, size: IntSize): List<Ma
 }
 
 /**
- * 高德瓦片底图 + 彩云雷达帧叠加 + 定位圆点。支持单指拖动、双指缩放。
+ * 高德瓦片底图 + 彩云雷达帧叠加 + 选中位置图标。支持单指拖动、双指缩放，单击地图可选中该点。
  * 底图瓦片与雷达帧都在 IO 线程下载并缓存，绘制阶段直接 drawImage。
  */
 @Composable
@@ -148,6 +175,8 @@ internal fun RadarMapView(
     frame: RadarFrame?,
     resetTick: Int,
     modifier: Modifier = Modifier,
+    marker: LatLon? = null,
+    onTap: ((LatLon) -> Unit)? = null,
 ) {
     var mapCenter by remember { mutableStateOf(LatLon(centerLat, centerLon)) }
     var mapZoom by remember { mutableStateOf(DEFAULT_ZOOM) }
@@ -213,6 +242,21 @@ internal fun RadarMapView(
         modifier = modifier
             .onSizeChanged { mapSize = it }
             .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val tap = onTap ?: return@detectTapGestures
+                    if (mapSize.width == 0 || mapSize.height == 0) return@detectTapGestures
+                    // 屏幕坐标 → 世界坐标 → 经纬度
+                    val centerX = lonToWorldX(mapCenter.lon, mapZoom)
+                    val centerY = latToWorldY(mapCenter.lat, mapZoom)
+                    tap(
+                        LatLon(
+                            lat = worldYToLat(centerY - mapSize.height / 2.0 + offset.y, mapZoom),
+                            lon = worldXToLon(centerX - mapSize.width / 2.0 + offset.x, mapZoom),
+                        ),
+                    )
+                }
+            }
+            .pointerInput(Unit) {
                 detectTransformGestures { _, pan, zoomChange, _ ->
                     val oldZoom = mapZoom
                     val newZoom = (oldZoom * zoomChange).coerceIn(6f, 12.5f)
@@ -267,11 +311,13 @@ internal fun RadarMapView(
                 filterQuality = FilterQuality.Low,
             )
         }
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        drawCircle(color = Color(0x331E88E5), radius = 22.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(color = Color.White, radius = 9.dp.toPx(), center = Offset(cx, cy))
-        drawCircle(color = Color(0xFF1E88E5), radius = 6.dp.toPx(), center = Offset(cx, cy))
+        marker?.let { point ->
+            val px = lonToWorldX(point.lon, mapZoom) - centerX + viewW / 2.0
+            val py = latToWorldY(point.lat, mapZoom) - centerY + viewH / 2.0
+            if (px in -40.0..(viewW + 40.0) && py in -60.0..(viewH + 20.0)) {
+                drawLocationPin(px.toFloat(), py.toFloat())
+            }
+        }
     }
 }
 
@@ -293,14 +339,17 @@ private fun radarAxisLabels(frames: List<RadarFrame>): List<String> {
 }
 
 /**
- * 降水的“降水图”页：全屏高德底图 + 彩云雷达帧叠加 + 图例/图层工具条/定位按钮，
- * 底部为降水趋势时间轴卡片（播放、拖动、日期时间、2h/48h）与天气提示卡片，布局对照官方降水图。
+ * 降水的“降水图”页，布局对照官方：地图是顶栏下方一块固定高度的带状区域
+ * （可用高度 × 74%，对应官方“可用高度 − 底部导航 − (时间轴卡片 + 60dp)”的换算），
+ * 图例/图层按钮/定位按钮悬浮在地图上；时间轴卡片与天气提示卡片排在地图下方的白底面板里，整体可滚动。
+ * 单击地图会在点击点放置选中图标，并以该点坐标刷新天气数据。
  */
 @Composable
 internal fun PrecipitationMapPage(
     weather: WeatherSnapshot,
     centerLon: Double,
     centerLat: Double,
+    onSelectPoint: (lat: Double, lon: Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val radar = weather.radar
@@ -312,6 +361,8 @@ internal fun PrecipitationMapPage(
     var playing by remember { mutableStateOf(false) }
     var resetTick by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // 地图上的选中点：初始为当前位置，点击地图后移动到点击点（随地图拖动）
+    var marker by remember(centerLat, centerLon) { mutableStateOf(LatLon(centerLat, centerLon)) }
 
     val usingHourly = range == 1 && hourly.isNotEmpty()
     val count = if (usingHourly) hourly.size else frames.size
@@ -368,87 +419,93 @@ internal fun PrecipitationMapPage(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
-        RadarMapView(
-            centerLat = centerLat,
-            centerLon = centerLon,
-            radar = radar,
-            frame = mapFrame,
-            resetTick = resetTick,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Surface(
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp),
-            shape = CircleShape,
-            color = Color.White.copy(alpha = 0.82f),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("小雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier
-                        .width(56.dp)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF4FC3F7), Color(0xFF43A047), Color(0xFFFBC02D), Color(0xFFE53935)),
-                            ),
-                        ),
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val mapHeight = (maxHeight * 0.74f).coerceIn(200.dp, 620.dp)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().height(mapHeight)) {
+                RadarMapView(
+                    centerLat = centerLat,
+                    centerLon = centerLon,
+                    radar = radar,
+                    frame = mapFrame,
+                    resetTick = resetTick,
+                    modifier = Modifier.fillMaxSize(),
+                    marker = marker,
+                    onTap = { point ->
+                        marker = point
+                        onSelectPoint(point.lat, point.lon)
+                    },
                 )
-                Spacer(Modifier.width(4.dp))
-                Text("暴雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
-            }
-        }
-        Row(
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = WeatherIcons.Cloud,
-                contentDescription = null,
-                tint = Color(0xFF37474F),
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = "彩云天气",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF37474F),
-            )
-        }
-        Column(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.96f),
-                shadowElevation = 4.dp,
-            ) {
-                LayerButton("降雨", WeatherIcons.WaterDrop, selected = true, showDot = false) { }
-            }
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.82f),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("小雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            Modifier
+                                .width(56.dp)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color(0xFF4FC3F7), Color(0xFF43A047), Color(0xFFFBC02D), Color(0xFFE53935)),
+                                    ),
+                                ),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("暴雨", style = MaterialTheme.typography.labelSmall, color = Color(0xFF37474F))
+                    }
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = WeatherIcons.Cloud,
+                        contentDescription = null,
+                        tint = Color(0xFF37474F),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "彩云天气",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF37474F),
+                    )
+                }
+                Column(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.96f),
+                        shadowElevation = 4.dp,
+                    ) {
+                        LayerButton("降雨", WeatherIcons.WaterDrop, selected = true, showDot = false) { }
+                    }
+                }
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 4.dp,
                     modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 10.dp, bottom = 10.dp)
                         .size(44.dp)
                         .clip(CircleShape)
-                        .clickable { resetTick += 1 },
+                        .clickable {
+                            resetTick += 1
+                            marker = LatLon(centerLat, centerLon)
+                        },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -460,105 +517,123 @@ internal fun PrecipitationMapPage(
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            // 地图下方的白底面板：拖动把手 + 时间轴卡片 + 天气提示卡片
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 10.dp),
             ) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = count > 1) { playing = !playing },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (playing) WeatherIcons.Pause else WeatherIcons.PlayArrow,
-                                    contentDescription = if (playing) "暂停" else "播放",
-                                    tint = Color(0xFF009E6A),
-                                    modifier = Modifier.size(24.dp),
+                Box(
+                    Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 6.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                )
+                Spacer(Modifier.height(6.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = count > 1) { playing = !playing },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (playing) WeatherIcons.Pause else WeatherIcons.PlayArrow,
+                                        contentDescription = if (playing) "暂停" else "播放",
+                                        tint = Color(0xFF009E6A),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = selectedDate,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                RangeChip("2h", selected = range == 0, showDot = false) {
+                                    range = 0
+                                    playing = false
+                                }
+                                RangeChip("48h", selected = range == 1, showDot = true) {
+                                    if (hourly.isEmpty()) {
+                                        notice = "暂无 48 小时降水数据"
+                                    } else {
+                                        range = 1
+                                        playing = false
+                                    }
+                                }
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
+                        if (count > 1) {
+                            Spacer(Modifier.height(2.dp))
+                            Slider(
+                                value = currentIndex.toFloat(),
+                                onValueChange = { value ->
+                                    val index = value.roundToInt().coerceIn(0, count - 1)
+                                    if (usingHourly) {
+                                        hourIndex = index
+                                    } else {
+                                        frameIndex = index
+                                    }
+                                    playing = false
+                                },
+                                valueRange = 0f..(count - 1).toFloat(),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color(0xFF009E6A),
+                                    activeTrackColor = Color(0xFF009E6A),
+                                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                ),
                             )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                labels.forEach { label ->
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else {
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                text = selectedDate,
+                                text = weather.minutely?.description ?: "暂无雷达图数据",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            RangeChip("2h", selected = range == 0, showDot = false) {
-                                range = 0
-                                playing = false
-                            }
-                            RangeChip("48h", selected = range == 1, showDot = true) {
-                                if (hourly.isEmpty()) {
-                                    notice = "暂无 48 小时降水数据"
-                                } else {
-                                    range = 1
-                                    playing = false
-                                }
-                            }
-                        }
-                    }
-                    if (count > 1) {
-                        Spacer(Modifier.height(2.dp))
-                        Slider(
-                            value = currentIndex.toFloat(),
-                            onValueChange = { value ->
-                                val index = value.roundToInt().coerceIn(0, count - 1)
-                                if (usingHourly) {
-                                    hourIndex = index
-                                } else {
-                                    frameIndex = index
-                                }
-                                playing = false
-                            },
-                            valueRange = 0f..(count - 1).toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color(0xFF009E6A),
-                                activeTrackColor = Color(0xFF009E6A),
-                                inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            labels.forEach { label ->
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = weather.minutely?.description ?: "暂无雷达图数据",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-            }
-            val keypoint = weather.keypoint ?: weather.minutely?.description
-            if (!keypoint.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                KeypointCard(keypoint)
+                val keypoint = weather.keypoint ?: weather.minutely?.description
+                if (!keypoint.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    KeypointCard(keypoint)
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
+
     notice?.let { message ->
         AlertDialog(
             onDismissRequest = { notice = null },

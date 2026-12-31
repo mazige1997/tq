@@ -217,6 +217,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                 weather = weather,
                                 centerLon = state.longitude,
                                 centerLat = state.latitude,
+                                onSelectPoint = model::selectMapPoint,
                                 modifier = Modifier.fillMaxSize(),
                             )
                         } else {

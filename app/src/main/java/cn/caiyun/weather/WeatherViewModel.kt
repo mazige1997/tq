@@ -2,17 +2,23 @@ package cn.caiyun.weather
 
 import android.app.Application
 import android.content.Context
+import android.location.Geocoder
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+
+internal const val MAP_POINT_CITY = "地图选点"
 
 @Immutable
 data class WeatherUiState(
@@ -51,6 +57,7 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     val state = _state.asStateFlow()
     private var searchJob: Job? = null
     private var weatherJob: Job? = null
+    private var mapPointJob: Job? = null
 
     fun refresh(
         lon: Double = 116.397,
@@ -167,6 +174,35 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             _state.value = _state.value.copy(isDeviceLocation = true, locating = false)
             refresh(location.longitude, location.latitude, DEVICE_LOCATION_CITY, DEVICE_LOCATION_DETAIL, force = true)
         }
+    }
+
+    /**
+     * 用户在降水图上点选了一个位置（对照官方 onMapClick → geoSearch）：
+     * 立即以该点坐标刷新天气，地名再由系统 Geocoder 异步补上；没有逆地理服务时保持「地图选点」。
+     */
+    fun selectMapPoint(lat: Double, lon: Double) {
+        mapPointJob?.cancel()
+        _state.value = _state.value.copy(isDeviceLocation = false)
+        refresh(lon, lat, MAP_POINT_CITY, "地图选点（%.2f, %.2f）".format(lat, lon), force = true)
+        mapPointJob = viewModelScope.launch {
+            val place = resolvePlaceName(lat, lon) ?: return@launch
+            if (_state.value.longitude == lon && _state.value.latitude == lat) {
+                _state.value = _state.value.copy(city = place.first, cityDetail = place.second)
+            }
+        }
+    }
+
+    /** 返回 (标题地名, 详细地址)；设备没有逆地理服务或解析失败时返回 null。 */
+    @Suppress("DEPRECATION")
+    private suspend fun resolvePlaceName(lat: Double, lon: Double): Pair<String, String>? = withContext(Dispatchers.IO) {
+        if (!Geocoder.isPresent()) return@withContext null
+        val address = runCatching {
+            withTimeoutOrNull(5_000) { Geocoder(getApplication()).getFromLocation(lat, lon, 1)?.firstOrNull() }
+        }.getOrNull() ?: return@withContext null
+        val name = listOfNotNull(address.subAdminArea, address.subLocality).distinct().joinToString("").ifBlank {
+            address.locality ?: return@withContext null
+        }
+        name to address.getAddressLine(0).orEmpty()
     }
 
     fun clearRecentCities() {
