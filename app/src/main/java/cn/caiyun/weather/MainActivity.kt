@@ -48,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
@@ -94,7 +95,6 @@ class MainActivity : ComponentActivity() {
 private enum class AppTab(val label: String, val icon: ImageVector) {
     Weather("天气", WeatherIcons.WbSunny),
     Precipitation("降水图", WeatherIcons.WaterDrop),
-    Alerts("预警", WeatherIcons.Warning),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,6 +103,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val layout = rememberWeatherLayout()
     val requestLocation = rememberLocationRequester(model)
     val darkTheme = isSystemInDarkTheme()
@@ -113,6 +114,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val bottomColor by animateColorAsState(backdrop[2], tween(600), label = "backdropBottom")
     val isWide = layout.columns > 1
     val weather = state.weather
+    val openSettings = remember { { settingsOpen = true } }
     val currentTab = AppTab.entries.getOrElse(selectedTab) { AppTab.Weather }
     val precipitationTab = currentTab == AppTab.Precipitation
     val surfaceColor = MaterialTheme.colorScheme.surface
@@ -130,9 +132,9 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                 state = state,
                 onQueryChange = model::searchCities,
                 onSelect = { city ->
+                    searchOpen = false
                     model.selectCity(city)
                     model.cancelSearch()
-                    searchOpen = false
                 },
                 onClearRecent = model::clearRecentCities,
                 onToggleFavorite = model::toggleFavorite,
@@ -143,6 +145,14 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
             )
         }
         return
+    }
+
+    if (settingsOpen) {
+        DataSourceSettingsDialog(
+            selected = state.dataSource,
+            onSelect = model::setDataSource,
+            onDismiss = { settingsOpen = false },
+        )
     }
 
     CompositionLocalProvider(LocalWeatherLayout provides layout) {
@@ -199,6 +209,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                             onOpenSearch = { searchOpen = true },
                             onLocate = requestLocation,
                             onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
+                            onOpenSettings = openSettings,
                             contentColor = if (precipitationTab) onSurfaceColor else Color.White,
                             accentColor = if (precipitationTab) MaterialTheme.colorScheme.primary else Color.White,
                         )
@@ -221,6 +232,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                     selectedTab = selectedTab,
                                     isWide = isWide,
                                     onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
+                                    onOpenSettings = openSettings,
                                     modifier = Modifier.align(Alignment.TopCenter),
                                 )
                             }
@@ -240,6 +252,7 @@ private fun WeatherContentGrid(
     selectedTab: Int,
     isWide: Boolean,
     onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val weather = state.weather
@@ -288,9 +301,17 @@ private fun WeatherContentGrid(
                 }
             }
             if (weather != null) {
-                item(key = "refresh-pill", span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth()) {
+                item(key = "weather-toolbar", span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         RefreshPill(onClick = onRefresh)
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = WeatherIcons.Tune,
+                                contentDescription = "数据设置",
+                                tint = Color.White,
+                            )
+                        }
                     }
                 }
                 weather.keypoint?.let { keypoint ->
@@ -367,11 +388,6 @@ private fun WeatherContentGrid(
                         }
                     }
                 }
-                AppTab.Alerts -> {
-                    item(key = "alerts-full", span = { GridItemSpan(maxLineSpan) }) {
-                        AlertsTabContent(weather.alerts)
-                    }
-                }
                 AppTab.Weather -> Unit
             }
         }
@@ -396,6 +412,7 @@ private fun WeatherTopBar(
     onOpenSearch: () -> Unit,
     onLocate: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenSettings: () -> Unit,
     contentColor: Color,
     accentColor: Color,
 ) {
@@ -457,6 +474,14 @@ private fun WeatherTopBar(
             Icon(
                 imageVector = WeatherIcons.Refresh,
                 contentDescription = "刷新天气",
+                tint = accentColor,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(
+                imageVector = WeatherIcons.Tune,
+                contentDescription = "天气数据设置",
                 tint = accentColor,
                 modifier = Modifier.size(22.dp),
             )

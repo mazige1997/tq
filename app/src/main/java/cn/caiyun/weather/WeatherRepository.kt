@@ -39,10 +39,22 @@ internal fun weatherRequest(address: String): JSONObject {
     }
 }
 
+enum class WeatherDataSource(val label: String) {
+    Caiyun("彩云天气"),
+    Moji("墨迹天气"),
+}
+
 class WeatherRepository {
     private val radarRepository = RadarRepository()
+    private val mojiRepository = MojiWeatherRepository()
 
-    suspend fun load(lon: Double, lat: Double): WeatherSnapshot = withContext(Dispatchers.IO) {
+    suspend fun load(lon: Double, lat: Double, source: WeatherDataSource): WeatherSnapshot =
+        when (source) {
+            WeatherDataSource.Caiyun -> loadCaiyun(lon, lat)
+            WeatherDataSource.Moji -> mojiRepository.load(lon, lat)
+        }
+
+    private suspend fun loadCaiyun(lon: Double, lat: Double): WeatherSnapshot = withContext(Dispatchers.IO) {
         val location = "$lon,$lat"
         coroutineScope {
             val realtime = async { weatherRequest("$BASE/$location/realtime?lang=zh_CN") }

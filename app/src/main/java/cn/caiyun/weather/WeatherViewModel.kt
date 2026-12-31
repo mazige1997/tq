@@ -29,6 +29,7 @@ data class WeatherUiState(
     val searchError: String? = null,
     val locationError: String? = null,
     val locating: Boolean = false,
+    val dataSource: WeatherDataSource = WeatherDataSource.Caiyun,
     val recentCities: List<City> = emptyList(),
     val favoriteCities: List<City> = emptyList(),
 )
@@ -39,6 +40,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
     private val prefs = application.getSharedPreferences("caiyun_weather", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         WeatherUiState(
+            dataSource = WeatherDataSource.entries.firstOrNull { it.name == prefs.getString("weather_data_source", null) }
+                ?: WeatherDataSource.Caiyun,
             recentCities = readCities("recent_cities"),
             favoriteCities = readCities("favorite_cities"),
         )
@@ -70,7 +73,8 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 weather = if (coordinateChanged) null else _state.value.weather,
                 updatedAt = if (coordinateChanged) null else _state.value.updatedAt,
             )
-            runCatching { repository.load(lon, lat) }
+            val source = _state.value.dataSource
+            runCatching { repository.load(lon, lat, source) }
                 .onSuccess { snapshot ->
                     _state.value = _state.value.copy(
                         loading = false,
@@ -87,6 +91,13 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
         }
+    }
+
+    fun setDataSource(source: WeatherDataSource) {
+        if (_state.value.dataSource == source) return
+        prefs.edit().putString("weather_data_source", source.name).apply()
+        _state.value = _state.value.copy(dataSource = source, weather = null, updatedAt = null)
+        refresh(_state.value.longitude, _state.value.latitude, force = true)
     }
 
     fun searchCities(query: String) {
