@@ -62,7 +62,7 @@ internal class MojiWeatherRepository {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val bytes = stream?.use { it.readBytes() }.orEmpty()
+            val bytes = stream?.use { it.readBytes() } ?: byteArrayOf()
             check(code in 200..299) { "墨迹天气服务暂时不可用（HTTP $code）" }
             check(bytes.isNotEmpty() && bytes[0] != 's'.code.toByte()) { "墨迹天气暂时没有返回有效数据" }
             MojiWeatherParser.parse(bytes)
