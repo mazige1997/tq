@@ -12,6 +12,11 @@ import java.net.URLEncoder
 @Immutable
 data class City(val name: String, val address: String, val longitude: Double, val latitude: Double)
 
+internal fun City.samePlace(other: City): Boolean =
+    name == other.name &&
+        kotlin.math.abs(longitude - other.longitude) < 0.01 &&
+        kotlin.math.abs(latitude - other.latitude) < 0.01
+
 class CitySearchRepository {
     suspend fun search(query: String): List<City> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()

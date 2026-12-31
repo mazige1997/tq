@@ -977,6 +977,124 @@ internal object WeatherIcons {
         }
     }
 
+    val ArrowBack: ImageVector by lazy {
+        weatherIcon(name = "Filled.ArrowBack") {
+        weatherPath {
+        moveTo(20.0f, 11.0f)
+        horizontalLineTo(7.83f)
+        lineToRelative(5.59f, -5.59f)
+        lineTo(12.0f, 4.0f)
+        lineToRelative(-8.0f, 8.0f)
+        lineToRelative(8.0f, 8.0f)
+        lineToRelative(1.41f, -1.41f)
+        lineTo(7.83f, 13.0f)
+        horizontalLineTo(20.0f)
+        verticalLineToRelative(-2.0f)
+        close()
+        }
+        }
+    }
+
+    val Star: ImageVector by lazy {
+        weatherIcon(name = "Filled.Star") {
+        weatherPath {
+        moveTo(12.0f, 17.27f)
+        lineTo(18.18f, 21.0f)
+        lineToRelative(-1.64f, -7.03f)
+        lineTo(22.0f, 9.24f)
+        lineToRelative(-7.19f, -0.61f)
+        lineTo(12.0f, 2.0f)
+        lineTo(9.19f, 8.63f)
+        lineTo(2.0f, 9.24f)
+        lineToRelative(5.46f, 4.73f)
+        lineTo(5.82f, 21.0f)
+        close()
+        }
+        }
+    }
+
+    val StarBorder: ImageVector by lazy {
+        weatherIcon(name = "Filled.StarBorder") {
+        weatherPath {
+        moveTo(22.0f, 9.24f)
+        lineToRelative(-7.19f, -0.62f)
+        lineTo(12.0f, 2.0f)
+        lineTo(9.19f, 8.63f)
+        lineTo(2.0f, 9.24f)
+        lineToRelative(5.46f, 4.73f)
+        lineTo(5.82f, 21.0f)
+        lineTo(12.0f, 17.27f)
+        lineTo(18.18f, 21.0f)
+        lineToRelative(-1.63f, -7.03f)
+        lineTo(22.0f, 9.24f)
+        close()
+        moveTo(12.0f, 15.4f)
+        lineToRelative(-3.76f, 2.27f)
+        lineToRelative(1.0f, -4.28f)
+        lineToRelative(-3.32f, -2.88f)
+        lineToRelative(4.38f, -0.38f)
+        lineTo(12.0f, 6.1f)
+        lineToRelative(1.71f, 4.04f)
+        lineToRelative(4.38f, 0.38f)
+        lineToRelative(-3.32f, 2.88f)
+        lineToRelative(1.0f, 4.28f)
+        lineTo(12.0f, 15.4f)
+        close()
+        }
+        }
+    }
+
+    val Notifications: ImageVector by lazy {
+        weatherIcon(name = "Filled.Notifications") {
+        weatherPath {
+        moveTo(12.0f, 22.0f)
+        curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+        horizontalLineToRelative(-4.0f)
+        curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
+        close()
+        moveTo(18.0f, 16.0f)
+        verticalLineToRelative(-5.0f)
+        curveToRelative(0.0f, -3.07f, -1.64f, -5.64f, -4.5f, -6.32f)
+        lineTo(13.5f, 4.0f)
+        curveToRelative(0.0f, -0.83f, -0.67f, -1.5f, -1.5f, -1.5f)
+        reflectiveCurveToRelative(-1.5f, 0.67f, -1.5f, 1.5f)
+        verticalLineToRelative(0.68f)
+        curveTo(7.63f, 5.36f, 6.0f, 7.92f, 6.0f, 11.0f)
+        verticalLineToRelative(5.0f)
+        lineToRelative(-2.0f, 2.0f)
+        verticalLineToRelative(1.0f)
+        horizontalLineToRelative(16.0f)
+        verticalLineToRelative(-1.0f)
+        lineToRelative(-2.0f, -2.0f)
+        close()
+        }
+        }
+    }
+
+    val Whatshot: ImageVector by lazy {
+        weatherIcon(name = "Filled.Whatshot") {
+        weatherPath {
+        moveTo(13.5f, 0.67f)
+        reflectiveCurveToRelative(0.74f, 2.65f, 0.74f, 4.8f)
+        curveToRelative(0.0f, 2.06f, -1.35f, 3.73f, -3.41f, 3.73f)
+        curveToRelative(-2.07f, 0.0f, -3.63f, -1.67f, -3.63f, -3.73f)
+        lineToRelative(0.03f, -0.36f)
+        curveTo(5.21f, 7.51f, 4.0f, 10.62f, 4.0f, 14.0f)
+        curveToRelative(0.0f, 4.42f, 3.58f, 8.0f, 8.0f, 8.0f)
+        reflectiveCurveToRelative(8.0f, -3.58f, 8.0f, -8.0f)
+        curveTo(20.0f, 8.61f, 17.41f, 3.8f, 13.5f, 0.67f)
+        close()
+        moveTo(11.71f, 19.0f)
+        curveToRelative(-1.78f, 0.0f, -3.22f, -1.4f, -3.22f, -3.14f)
+        curveToRelative(0.0f, -1.62f, 1.05f, -2.76f, 2.81f, -3.12f)
+        curveToRelative(1.77f, -0.36f, 3.6f, -1.21f, 4.62f, -2.58f)
+        curveToRelative(0.39f, 1.29f, 0.59f, 2.65f, 0.59f, 4.04f)
+        curveToRelative(0.0f, 2.65f, -2.15f, 4.8f, -4.8f, 4.8f)
+        close()
+        }
+        }
+    }
+
 }
 
 private fun weatherIcon(

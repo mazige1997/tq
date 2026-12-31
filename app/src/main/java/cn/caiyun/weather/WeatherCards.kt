@@ -56,7 +56,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -94,7 +93,6 @@ internal fun WeatherHeroSection(
     current: CurrentWeather,
     today: DailyForecast?,
     wide: Boolean,
-    onAddCity: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var detail by remember { mutableStateOf<MetricDetail?>(null) }
@@ -237,8 +235,7 @@ internal fun WeatherHeroSection(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        AddCityButton(onClick = onAddCity)
+        Spacer(Modifier.height(6.dp))
     }
 
     detail?.let { selected ->
@@ -329,45 +326,6 @@ private fun FrostedMetricCard(metric: HeroMetric, modifier: Modifier = Modifier)
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.6f),
             modifier = Modifier.size(18.dp).rotate(-90f),
-        )
-    }
-}
-
-@Composable
-private fun AddCityButton(onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(46.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(
-                color = Color.White.copy(alpha = 0.78f),
-                radius = size.minDimension / 2f - 1.5.dp.toPx(),
-                style = Stroke(
-                    width = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(
-                        floatArrayOf(6.dp.toPx(), 5.dp.toPx()),
-                        0f,
-                    ),
-                ),
-            )
-        }
-        Icon(
-            imageVector = WeatherIcons.Add,
-            contentDescription = "添加城市",
-            tint = Color.White,
-            modifier = Modifier.size(22.dp),
-        )
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 4.dp, end = 4.dp)
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFFF5252)),
         )
     }
 }

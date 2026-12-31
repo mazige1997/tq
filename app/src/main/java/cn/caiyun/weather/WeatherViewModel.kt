@@ -1,7 +1,9 @@
 package cn.caiyun.weather
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.Immutable
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -9,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 @Immutable
 data class WeatherUiState(
@@ -16,6 +20,7 @@ data class WeatherUiState(
     val weather: WeatherSnapshot? = null,
     val error: String? = null,
     val city: String = "北京",
+    val cityDetail: String = "北京市",
     val longitude: Double = 116.397,
     val latitude: Double = 39.908,
     val updatedAt: Long? = null,
@@ -24,17 +29,31 @@ data class WeatherUiState(
     val searchError: String? = null,
     val locationError: String? = null,
     val locating: Boolean = false,
+    val recentCities: List<City> = emptyList(),
+    val favoriteCities: List<City> = emptyList(),
 )
 
-class WeatherViewModel : ViewModel() {
+class WeatherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = WeatherRepository()
     private val citySearchRepository = CitySearchRepository()
-    private val _state = MutableStateFlow(WeatherUiState())
+    private val prefs = application.getSharedPreferences("caiyun_weather", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        WeatherUiState(
+            recentCities = readCities("recent_cities"),
+            favoriteCities = readCities("favorite_cities"),
+        )
+    )
     val state = _state.asStateFlow()
     private var searchJob: Job? = null
     private var weatherJob: Job? = null
 
-    fun refresh(lon: Double = 116.397, lat: Double = 39.908, city: String? = null, force: Boolean = false) {
+    fun refresh(
+        lon: Double = 116.397,
+        lat: Double = 39.908,
+        city: String? = null,
+        cityDetail: String? = null,
+        force: Boolean = false,
+    ) {
         if (!force && city == null && weatherJob?.isActive == true && _state.value.longitude == lon && _state.value.latitude == lat) return
         weatherJob?.cancel()
         val coordinateChanged = _state.value.longitude != lon || _state.value.latitude != lat
@@ -45,6 +64,7 @@ class WeatherViewModel : ViewModel() {
                 locationError = null,
                 locating = false,
                 city = city ?: _state.value.city,
+                cityDetail = cityDetail ?: _state.value.cityDetail,
                 longitude = lon,
                 latitude = lat,
                 weather = if (coordinateChanged) null else _state.value.weather,
@@ -98,9 +118,34 @@ class WeatherViewModel : ViewModel() {
 
     fun selectCity(city: City) {
         searchJob?.cancel()
-        _state.value = _state.value.copy(cities = emptyList(), searching = false, searchError = null, locationError = null)
+        val recent = (listOf(city) + _state.value.recentCities.filterNot { it.samePlace(city) }).take(6)
+        saveCities("recent_cities", recent)
+        _state.value = _state.value.copy(
+            cities = emptyList(),
+            searching = false,
+            searchError = null,
+            locationError = null,
+            recentCities = recent,
+        )
         val label = city.name.substringAfterLast(" ").ifBlank { city.name }
-        refresh(city.longitude, city.latitude, label, force = true)
+        val detail = city.address.ifBlank { city.name }
+        refresh(city.longitude, city.latitude, label, detail, force = true)
+    }
+
+    fun clearRecentCities() {
+        saveCities("recent_cities", emptyList())
+        _state.value = _state.value.copy(recentCities = emptyList())
+    }
+
+    fun toggleFavorite(city: City) {
+        val current = _state.value.favoriteCities
+        val updated = if (current.any { it.samePlace(city) }) {
+            current.filterNot { it.samePlace(city) }
+        } else {
+            (listOf(city) + current).take(12)
+        }
+        saveCities("favorite_cities", updated)
+        _state.value = _state.value.copy(favoriteCities = updated)
     }
 
     fun setLocating(locating: Boolean) {
@@ -111,5 +156,37 @@ class WeatherViewModel : ViewModel() {
         _state.value = _state.value.copy(locationError = message, locating = false)
     }
 
-    init { refresh() }
+    private fun readCities(key: String): List<City> = runCatching {
+        val raw = prefs.getString(key, null) ?: return emptyList()
+        val array = JSONArray(raw)
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val name = item.optString("name")
+                val address = item.optString("address")
+                val longitude = item.optDouble("longitude", Double.NaN)
+                val latitude = item.optDouble("latitude", Double.NaN)
+                if (name.isBlank() || !longitude.isFinite() || !latitude.isFinite()) continue
+                add(City(name, address, longitude, latitude))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveCities(key: String, cities: List<City>) {
+        val array = JSONArray()
+        cities.forEach { city ->
+            array.put(
+                JSONObject()
+                    .put("name", city.name)
+                    .put("address", city.address)
+                    .put("longitude", city.longitude)
+                    .put("latitude", city.latitude)
+            )
+        }
+        prefs.edit().putString(key, array.toString()).apply()
+    }
+
+    init {
+        refresh()
+    }
 }

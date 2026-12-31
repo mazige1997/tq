@@ -101,7 +101,7 @@ private enum class AppTab(val label: String, val icon: ImageVector) {
 private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var cityPickerOpen by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val layout = rememberWeatherLayout()
     val requestLocation = rememberLocationRequester(model)
     val darkTheme = isSystemInDarkTheme()
@@ -119,7 +119,29 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
     val view = LocalView.current
     SideEffect {
         val window = (view.context as? Activity)?.window ?: return@SideEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = precipitationTab && !darkTheme
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars =
+            !darkTheme && (precipitationTab || searchOpen)
+    }
+
+    if (searchOpen) {
+        CompositionLocalProvider(LocalWeatherLayout provides layout) {
+            CitySearchPage(
+                state = state,
+                onQueryChange = model::searchCities,
+                onSelect = { city ->
+                    model.selectCity(city)
+                    model.cancelSearch()
+                    searchOpen = false
+                },
+                onClearRecent = model::clearRecentCities,
+                onToggleFavorite = model::toggleFavorite,
+                onBack = {
+                    model.cancelSearch()
+                    searchOpen = false
+                },
+            )
+        }
+        return
     }
 
     CompositionLocalProvider(LocalWeatherLayout provides layout) {
@@ -173,7 +195,7 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                         WeatherTopBar(
                             city = state.city,
                             locating = state.locating,
-                            onChooseCity = { cityPickerOpen = true },
+                            onOpenSearch = { searchOpen = true },
                             onLocate = requestLocation,
                             onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
                             contentColor = if (precipitationTab) onSurfaceColor else Color.White,
@@ -197,7 +219,6 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                     layout = layout,
                                     selectedTab = selectedTab,
                                     isWide = isWide,
-                                    onAddCity = { cityPickerOpen = true },
                                     onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
                                     modifier = Modifier.align(Alignment.TopCenter),
                                 )
@@ -209,16 +230,6 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
         }
     }
 
-    if (cityPickerOpen) {
-        CityPickerDialog(
-            cities = state.cities,
-            searching = state.searching,
-            error = state.searchError,
-            onQueryChange = model::searchCities,
-            onSelect = { city -> model.selectCity(city); cityPickerOpen = false },
-            onDismiss = { model.cancelSearch(); cityPickerOpen = false },
-        )
-    }
 }
 
 @Composable
@@ -227,7 +238,6 @@ private fun WeatherContentGrid(
     layout: WeatherLayout,
     selectedTab: Int,
     isWide: Boolean,
-    onAddCity: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -258,7 +268,6 @@ private fun WeatherContentGrid(
                                     current = current,
                                     today = weather?.daily?.firstOrNull(),
                                     wide = isWide,
-                                    onAddCity = onAddCity,
                                 )
                             }
                             state.locationError?.let { message ->
@@ -383,31 +392,28 @@ private fun WeatherStateBlock(state: WeatherUiState, modifier: Modifier = Modifi
 private fun WeatherTopBar(
     city: String,
     locating: Boolean,
-    onChooseCity: () -> Unit,
+    onOpenSearch: () -> Unit,
     onLocate: () -> Unit,
     onRefresh: () -> Unit,
     contentColor: Color,
     accentColor: Color,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(MaterialTheme.shapes.large)
-                .clickable(onClick = onChooseCity)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = WeatherIcons.LocationOn,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(6.dp))
+            IconButton(onClick = onOpenSearch) {
+                Icon(
+                    imageVector = WeatherIcons.Add,
+                    contentDescription = "添加城市",
+                    tint = accentColor,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
             Text(
                 text = "彩云天气",
                 style = MaterialTheme.typography.titleLarge,
@@ -425,7 +431,7 @@ private fun WeatherTopBar(
             )
             Icon(
                 imageVector = WeatherIcons.ArrowDropDown,
-                contentDescription = "选择城市",
+                contentDescription = null,
                 tint = contentColor.copy(alpha = 0.85f),
                 modifier = Modifier.size(22.dp),
             )
@@ -458,87 +464,6 @@ private fun WeatherTopBar(
 }
 
 @Composable
-private fun CityPickerDialog(
-    cities: List<City>,
-    searching: Boolean,
-    error: String?,
-    onQueryChange: (String) -> Unit,
-    onSelect: (City) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("选择城市") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it; onQueryChange(it) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text("搜索城市或地点") },
-                    leadingIcon = { Icon(WeatherIcons.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = ""; onQueryChange("") }) {
-                                Icon(WeatherIcons.Clear, contentDescription = "清空")
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onQueryChange(query) }),
-                )
-                if (searching) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                    }
-                }
-                error?.let {
-                    Text(
-                        text = it,
-                        modifier = Modifier.padding(top = 10.dp),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                if (cities.isNotEmpty()) {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        itemsIndexed(cities, key = { index, _ -> index }) { _, city ->
-                            ListItem(
-                                headlineContent = {
-                                    Text(city.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = city.address.takeIf { it.isNotBlank() }?.let { address ->
-                                    {
-                                        Text(address, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    }
-                                },
-                                leadingContent = { Icon(WeatherIcons.LocationOn, contentDescription = null) },
-                                modifier = Modifier.clickable { onSelect(city) },
-                            )
-                            HorizontalDivider()
-                        }
-                    }
-                }
-                if (query.isNotBlank() && cities.isEmpty() && !searching && error == null) {
-                    Text(
-                        text = "没有找到地点",
-                        modifier = Modifier.padding(top = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-    )
-}
-
-@Composable
 private fun rememberLocationRequester(model: WeatherViewModel): () -> Unit {
     val context = LocalContext.current
     val fusedClient = remember(context) { LocationServices.getFusedLocationProviderClient(context) }
@@ -566,7 +491,7 @@ private fun fetchCurrentLocation(client: FusedLocationProviderClient, model: Wea
     client.lastLocation
         .addOnSuccessListener { location ->
             if (location != null) {
-                model.refresh(location.longitude, location.latitude, "当前位置", force = true)
+                model.refresh(location.longitude, location.latitude, "当前位置", "设备定位", force = true)
             } else {
                 requestFreshLocation(client, model)
             }
@@ -582,7 +507,7 @@ private fun requestFreshLocation(client: FusedLocationProviderClient, model: Wea
     client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token)
         .addOnSuccessListener { location ->
             if (location != null) {
-                model.refresh(location.longitude, location.latitude, "当前位置", force = true)
+                model.refresh(location.longitude, location.latitude, "当前位置", "设备定位", force = true)
             } else {
                 model.showLocationError("暂时无法获取当前位置，请检查定位服务后重试。")
             }
