@@ -1,7 +1,6 @@
 package cn.caiyun.weather
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -79,10 +78,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -135,6 +130,11 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                     searchOpen = false
                     model.selectCity(city)
                     model.cancelSearch()
+                },
+                onLocate = {
+                    searchOpen = false
+                    model.cancelSearch()
+                    requestLocation()
                 },
                 onClearRecent = model::clearRecentCities,
                 onToggleFavorite = model::toggleFavorite,
@@ -231,8 +231,6 @@ private fun WeatherApp(model: WeatherViewModel = viewModel()) {
                                     layout = layout,
                                     selectedTab = selectedTab,
                                     isWide = isWide,
-                                    onRefresh = { model.refresh(state.longitude, state.latitude, force = true) },
-                                    onOpenSettings = openSettings,
                                     modifier = Modifier.align(Alignment.TopCenter),
                                 )
                             }
@@ -251,8 +249,6 @@ private fun WeatherContentGrid(
     layout: WeatherLayout,
     selectedTab: Int,
     isWide: Boolean,
-    onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val weather = state.weather
@@ -301,19 +297,6 @@ private fun WeatherContentGrid(
                 }
             }
             if (weather != null) {
-                item(key = "weather-toolbar", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        RefreshPill(onClick = onRefresh)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = WeatherIcons.Tune,
-                                contentDescription = "数据设置",
-                                tint = Color.White,
-                            )
-                        }
-                    }
-                }
                 weather.keypoint?.let { keypoint ->
                     item(key = "keypoint", span = { GridItemSpan(maxLineSpan) }) {
                         KeypointCard(keypoint)
@@ -495,53 +478,20 @@ private fun WeatherTopBar(
 @Composable
 private fun rememberLocationRequester(model: WeatherViewModel): () -> Unit {
     val context = LocalContext.current
-    val fusedClient = remember(context) { LocationServices.getFusedLocationProviderClient(context) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-            fetchCurrentLocation(fusedClient, model)
+            model.locate()
         } else {
-            model.showLocationError("未获得定位权限，请在系统设置中允许位置访问。")
+            model.showLocationError(LOCATION_PERMISSION_ERROR)
         }
     }
     return {
         val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (hasPermission) {
-            fetchCurrentLocation(fusedClient, model)
+            model.locate()
         } else {
             permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
-}
-
-@SuppressLint("MissingPermission")
-private fun fetchCurrentLocation(client: FusedLocationProviderClient, model: WeatherViewModel) {
-    model.setLocating(true)
-    client.lastLocation
-        .addOnSuccessListener { location ->
-            if (location != null) {
-                model.refresh(location.longitude, location.latitude, "当前位置", "设备定位", force = true)
-            } else {
-                requestFreshLocation(client, model)
-            }
-        }
-        .addOnFailureListener {
-            requestFreshLocation(client, model)
-        }
-}
-
-@SuppressLint("MissingPermission")
-private fun requestFreshLocation(client: FusedLocationProviderClient, model: WeatherViewModel) {
-    val cancellation = CancellationTokenSource()
-    client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellation.token)
-        .addOnSuccessListener { location ->
-            if (location != null) {
-                model.refresh(location.longitude, location.latitude, "当前位置", "设备定位", force = true)
-            } else {
-                model.showLocationError("暂时无法获取当前位置，请检查定位服务后重试。")
-            }
-        }
-        .addOnFailureListener { error ->
-            model.showLocationError(error.message ?: "定位失败，请重试。")
-        }
 }

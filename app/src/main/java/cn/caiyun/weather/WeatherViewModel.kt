@@ -29,6 +29,7 @@ data class WeatherUiState(
     val searchError: String? = null,
     val locationError: String? = null,
     val locating: Boolean = false,
+    val isDeviceLocation: Boolean = false,
     val dataSource: WeatherDataSource = WeatherDataSource.Caiyun,
     val recentCities: List<City> = emptyList(),
     val favoriteCities: List<City> = emptyList(),
@@ -37,6 +38,7 @@ data class WeatherUiState(
 class WeatherViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = WeatherRepository()
     private val citySearchRepository = CitySearchRepository()
+    private val locationProvider = DeviceLocationProvider(application)
     private val prefs = application.getSharedPreferences("caiyun_weather", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(
         WeatherUiState(
@@ -65,7 +67,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
                 loading = true,
                 error = null,
                 locationError = null,
-                locating = false,
                 city = city ?: _state.value.city,
                 cityDetail = cityDetail ?: _state.value.cityDetail,
                 longitude = lon,
@@ -137,10 +138,35 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
             searchError = null,
             locationError = null,
             recentCities = recent,
+            isDeviceLocation = false,
         )
         val label = city.name.substringAfterLast(" ").ifBlank { city.name }
         val detail = city.address.ifBlank { city.name }
         refresh(city.longitude, city.latitude, label, detail, force = true)
+    }
+
+    /** 定位到设备当前位置并以该坐标刷新天气；供顶部定位按钮与搜索页「当前位置」共用。 */
+    fun locate() {
+        if (_state.value.locating) return
+        _state.value = _state.value.copy(locating = true, locationError = null)
+        viewModelScope.launch {
+            val location = try {
+                locationProvider.current()
+            } catch (error: SecurityException) {
+                showLocationError(LOCATION_PERMISSION_ERROR)
+                return@launch
+            } catch (error: LocationException) {
+                showLocationError(error.message ?: LOCATION_FAILURE_ERROR)
+                return@launch
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                showLocationError(LOCATION_FAILURE_ERROR)
+                return@launch
+            }
+            _state.value = _state.value.copy(isDeviceLocation = true, locating = false)
+            refresh(location.longitude, location.latitude, DEVICE_LOCATION_CITY, DEVICE_LOCATION_DETAIL, force = true)
+        }
     }
 
     fun clearRecentCities() {
@@ -157,10 +183,6 @@ class WeatherViewModel(application: Application) : AndroidViewModel(application)
         }
         saveCities("favorite_cities", updated)
         _state.value = _state.value.copy(favoriteCities = updated)
-    }
-
-    fun setLocating(locating: Boolean) {
-        _state.value = _state.value.copy(locating = locating, locationError = if (locating) null else _state.value.locationError)
     }
 
     fun showLocationError(message: String) {

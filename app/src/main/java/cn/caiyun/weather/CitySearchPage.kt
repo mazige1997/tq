@@ -56,12 +56,14 @@ import androidx.compose.ui.unit.dp
 /**
  * 独立的城市搜索页（对应官方 AddressActivity）：返回箭头 + 圆角搜索框“输入地址” + 分类标签，
  * 空查询时展示“当前位置”与“最近记录”（可清除记录、收藏），输入时展示搜索结果列表。
+ * 点击“当前位置”会重新定位设备并刷新天气。
  */
 @Composable
 internal fun CitySearchPage(
     state: WeatherUiState,
     onQueryChange: (String) -> Unit,
     onSelect: (City) -> Unit,
+    onLocate: () -> Unit,
     onClearRecent: () -> Unit,
     onToggleFavorite: (City) -> Unit,
     onBack: () -> Unit,
@@ -212,7 +214,7 @@ internal fun CitySearchPage(
                     CurrentPlaceRow(
                         state = state,
                         favorite = state.favoriteCities.any { it.samePlace(currentPlace) },
-                        onClick = { onSelect(currentPlace) },
+                        onClick = onLocate,
                         onToggleFavorite = { onToggleFavorite(currentPlace) },
                         onNotice = { notice = it },
                     )
@@ -339,17 +341,18 @@ private fun CurrentPlaceRow(
     onToggleFavorite: () -> Unit,
     onNotice: (String) -> Unit,
 ) {
-    val current = state.weather?.current
+    // 只有当前展示的天气确实是设备定位时，才在“当前位置”旁显示其温度
+    val current = state.weather?.current?.takeIf { state.isDeviceLocation }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = !state.locating, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                text = state.city,
+                text = if (state.locating) "正在定位…" else DEVICE_LOCATION_CITY,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -357,7 +360,11 @@ private fun CurrentPlaceRow(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = state.cityDetail.ifBlank { "当前定位" },
+                text = when {
+                    state.locating -> "正在获取设备位置"
+                    state.isDeviceLocation -> "已定位，点击可重新定位并刷新天气"
+                    else -> "点击定位并刷新天气"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,

@@ -331,34 +331,6 @@ private fun FrostedMetricCard(metric: HeroMetric, modifier: Modifier = Modifier)
 }
 
 @Composable
-internal fun RefreshPill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
-        modifier = modifier.clip(CircleShape).clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = WeatherIcons.Refresh,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "刷新天气",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun KeypointCard(keypoint: String, modifier: Modifier = Modifier) {
     val layout = LocalWeatherLayout.current
     Card(
