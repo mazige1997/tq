@@ -3,6 +3,7 @@ package cn.caiyun.weather
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -474,14 +475,24 @@ private fun rememberLocationRequester(model: WeatherViewModel): () -> Unit {
             model.showLocationError("未获得定位权限，请在系统设置中允许位置访问。")
         }
     }
-    return {
-        val hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (hasPermission) {
-            fetchCurrentLocation(fusedClient, model)
-        } else {
-            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    val searchLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val data = result.data ?: return@rememberLauncherForActivityResult
+            val longitude = data.getDoubleExtra("longitude", Double.NaN)
+            val latitude = data.getDoubleExtra("latitude", Double.NaN)
+            if (longitude.isFinite() && latitude.isFinite()) {
+                model.refresh(
+                    lon = longitude,
+                    lat = latitude,
+                    city = data.getStringExtra("city"),
+                    cityDetail = data.getStringExtra("cityDetail"),
+                    force = true,
+                )
+            }
         }
+    }
+    return {
+        searchLauncher.launch(Intent(context, CitySearchActivity::class.java))
     }
 }
 

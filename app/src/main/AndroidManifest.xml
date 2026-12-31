@@ -8,6 +8,7 @@
         android:label="彩云天气"
         android:theme="@style/Theme.CaiyunWeather"
         android:usesCleartextTraffic="false">
+        <activity android:name=".CitySearchActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
