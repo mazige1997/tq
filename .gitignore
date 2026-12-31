@@ -28,3 +28,6 @@ com.nowcasting.activity_7.63.1.apk
 
 # Local release staging
 dist/
+
+# Local-only source asset for the launcher icon (generated PNGs are tracked)
+app.jpeg
