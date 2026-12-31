@@ -431,19 +431,7 @@ internal fun PrecipitationMapPage(
                 color = Color.White.copy(alpha = 0.96f),
                 shadowElevation = 4.dp,
             ) {
-                Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                    LayerButton("降雨", WeatherIcons.WaterDrop, selected = true, showDot = false) { }
-                    LayerButton("空气", WeatherIcons.Eco, selected = false, showDot = false) { notice = "空气图层暂未开放" }
-                    LayerButton("地球", WeatherIcons.Public, selected = false, showDot = false) { notice = "地球图层暂未开放" }
-                    LayerButton("更多", WeatherIcons.Add, selected = false, showDot = true) { notice = "更多图层暂未开放" }
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White.copy(alpha = 0.96f),
-                shadowElevation = 4.dp,
-            ) {
-                LayerButton("反馈", WeatherIcons.NearMe, selected = false, showDot = false) { notice = "反馈功能暂未开放" }
+                LayerButton("降雨", WeatherIcons.WaterDrop, selected = true, showDot = false) { }
             }
         }
         Column(
