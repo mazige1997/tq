@@ -11,6 +11,7 @@ import android.os.Looper
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 internal const val DEVICE_LOCATION_CITY = "当前位置"
 internal const val DEVICE_LOCATION_DETAIL = "设备定位"
